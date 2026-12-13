@@ -140,15 +140,18 @@ func New(t testing.TB) *pgxpool.Pool
 ### Task 3: HTTP foundations (errors, middleware, client IP, rate limit)
 
 **Files:**
-- Modify: `internal/server/router.go` (export the JSON helpers, add `WriteError`)
+- Create: `internal/platform/httpjson/httpjson.go` (the JSON helpers, moved out of `router.go`)
+- Modify: `internal/server/router.go` (use `httpjson`)
+
+> **Ruling (during Task 3):** the helpers live in `httpjson`, not `server`. `server` imports the middleware and the feature packages in Task 8, and both of those write errors, so helpers in `server` would make an import cycle.
 - Create: `internal/platform/middleware/{chain,requestid,logging,recover,headers,bodylimit,clientip,ratelimit}.go` and tests
 
 **Interfaces (Produces):**
 
 ```go
-package server
-func WriteJSON(w http.ResponseWriter, status int, v any)
-func WriteError(w http.ResponseWriter, status int, code, message string)
+package httpjson
+func Write(w http.ResponseWriter, status int, v any)
+func Error(w http.ResponseWriter, status int, code, message string)
 
 package middleware
 type Middleware func(http.Handler) http.Handler
@@ -180,7 +183,7 @@ func RateLimit(l *IPLimiter, trustedHops int) Middleware   // 429 rate_limited w
   - `TestLoggingOmitsStoreQueries`: log a request to `/v1/stores?cell=gcpvj` into a buffer → the output has no `gcpvj`.
   - `TestRecoverTurnsPanicsInto500`, `TestSecurityHeadersSet`, `TestLimitBodyRejectsLargeBodies` (65 KB with max 64 KB → reading the body errors).
   - `TestRequestIDEchoesValidAndReplacesInvalid`.
-  - `router_test.go`, `TestWriteErrorShape`: the body is exactly `{"error":{"code":"x","message":"Y."}}\n`.
+  - `httpjson_test.go`, `TestErrorShape`: the body is exactly `{"error":{"code":"x","message":"Y."}}\n`.
 - [ ] **Step 2: Run** `go test ./internal/server/ ./internal/platform/middleware/`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same command. Expected: PASS. The existing `TestHealthz` still passes.
@@ -196,7 +199,7 @@ func RateLimit(l *IPLimiter, trustedHops int) Middleware   // 429 rate_limited w
 - Test: `internal/stores/service_test.go`, `internal/stores/handler_test.go`, `internal/stores/fixtures_test.go` (an `insertStore` helper)
 
 **Interfaces:**
-- Consumes: `dbtest.New`, `server.WriteJSON/WriteError`, `catalog.ChainName`.
+- Consumes: `dbtest.New`, `httpjson.Write/Error`, `catalog.ChainName`.
 - Produces:
 
 ```go
@@ -336,7 +339,7 @@ Search status codes:
 - Test: `internal/layouts/service_test.go`, `internal/layouts/handler_test.go`
 
 **Interfaces:**
-- Consumes: `dbtest.New`, `server.WriteError`, `stores.ErrNotFound` (via a small consumer-side `storeGetter` interface: `Get(ctx, id) (stores.Store, error)`).
+- Consumes: `dbtest.New`, `httpjson.Error`, `stores.ErrNotFound` (via a small consumer-side `storeGetter` interface: `Get(ctx, id) (stores.Store, error)`).
 - Produces:
 
 ```go
