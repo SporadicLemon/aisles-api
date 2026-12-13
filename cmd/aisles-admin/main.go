@@ -26,7 +26,10 @@ commands:
   import-stores   import UK stores from OpenStreetMap (Overpass)
 `
 
-var errUsage = errors.New("unknown command")
+var (
+	errUsage      = errors.New("unknown command")
+	errIncomplete = errors.New("import looked incomplete")
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -67,11 +70,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			return fmt.Errorf("import stores: %w", err)
 		}
 		b, _ := json.Marshal(res)
-		if res.Skipped {
-			log.WarnContext(ctx, "import held under 80% of active stores; nothing deactivated", slog.String("result", string(b)))
-		} else {
-			log.InfoContext(ctx, "stores imported", slog.String("result", string(b)))
-		}
-		return nil
+		log.InfoContext(ctx, "stores imported", slog.String("result", string(b)))
+		return importResultError(res)
 	}
+}
+
+// importResultError fails the job when the import looked incomplete. The stores it did see
+// are saved, but none were deactivated, so a failing job is how anyone finds out (and
+// Cloud Run retries it).
+func importResultError(res importer.Result) error {
+	if res.Skipped {
+		return fmt.Errorf("%w: kept %d stores, under 80%% of those active; nothing deactivated", errIncomplete, res.Kept)
+	}
+	return nil
 }

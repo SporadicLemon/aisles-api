@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SporadicLemon/aisles-api/internal/importer"
 	"github.com/SporadicLemon/aisles-api/internal/platform/dbtest"
 )
 
@@ -34,6 +35,16 @@ func TestMigrateRuns(t *testing.T) {
 	pool := dbtest.New(t)
 	var out bytes.Buffer
 	if err := run(t.Context(), []string{"migrate"}, env(map[string]string{"DATABASE_URL": pool.Config().ConnString()}), &out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSkippedDeactivationIsAnError(t *testing.T) {
+	t.Parallel()
+	if err := importResultError(importer.Result{Kept: 10, Skipped: true}); err == nil {
+		t.Fatal("a skipped deactivation must fail the job so it is noticed and retried")
+	}
+	if err := importResultError(importer.Result{Kept: 10}); err != nil {
 		t.Fatal(err)
 	}
 }

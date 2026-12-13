@@ -128,7 +128,7 @@ func ClassifyBrand(wikidata, brandTag, shop string) (chainID, format string, ok 
 		}
 		return b.chain, "supermarket", true
 	case formatWaitrose:
-		if strings.Contains(lowerBrand, "little") || shop == "convenience" {
+		if strings.Contains(lowerBrand, "little waitrose") || shop == "convenience" {
 			return b.chain, "little", true
 		}
 		return b.chain, "supermarket", true
