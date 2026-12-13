@@ -79,6 +79,10 @@ func TestClassifyBrand(t *testing.T) {
 		{"Q714491", "Marks & Spencer", "convenience", "m_and_s", "simply_food", true},
 		{"Q721810", "Iceland", "frozen_food", "iceland", "frozen", true},
 		{"Q87263899", "The Food Warehouse", "supermarket", "iceland", "food_warehouse", true},
+		{"Q771734", "LITTLE WAITROSE", "supermarket", "waitrose", "little", true},
+		{"Q714491", "M&S SIMPLY FOOD", "", "m_and_s", "simply_food", true},
+		{"Q3277439", "Co-op", "", "co_op", "supermarket", true},
+		{" Q151954 ", "Lidl", "supermarket", "lidl", "supermarket", true},
 		{"Q999", "Spar", "convenience", "", "", false},
 		{"", "Tesco", "supermarket", "", "", false},
 	}

@@ -114,13 +114,15 @@ func WikidataIDs() []string {
 // ClassifyBrand maps an OSM element's brand:wikidata, brand and shop tags to a chain and
 // format. ok is false for brands Aisles doesn't cover.
 func ClassifyBrand(wikidata, brandTag, shop string) (chainID, format string, ok bool) {
-	b, ok := brands[wikidata]
+	b, ok := brands[strings.TrimSpace(wikidata)]
 	if !ok {
 		return "", "", false
 	}
 	lowerBrand := strings.ToLower(brandTag)
 	switch b.format {
 	case formatFromShop:
+		// The importer only asks for supermarket, convenience and frozen_food shops, so
+		// anything that isn't convenience is treated as a supermarket.
 		if shop == "convenience" {
 			return b.chain, "convenience", true
 		}
