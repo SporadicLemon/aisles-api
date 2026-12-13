@@ -119,3 +119,119 @@ func (q *Queries) StoresInBox(ctx context.Context, arg StoresInBoxParams) ([]Sto
 	}
 	return items, nil
 }
+
+const storesNear = `-- name: StoresNear :many
+SELECT s.id, s.chain_id, c.name AS chain_name, s.format, s.name, s.locality, s.postcode,
+       ST_Y(s.location::geometry)::float8 AS lat,
+       ST_X(s.location::geometry)::float8 AS lng
+FROM store s
+JOIN chain c ON c.id = s.chain_id
+WHERE s.active
+  AND ST_DWithin(s.location, ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography, 10000)
+ORDER BY s.location <-> ST_SetSRID(ST_MakePoint($1::float8, $2::float8), 4326)::geography, s.id
+LIMIT 20
+`
+
+type StoresNearParams struct {
+	Lng float64
+	Lat float64
+}
+
+type StoresNearRow struct {
+	ID        string
+	ChainID   string
+	ChainName string
+	Format    string
+	Name      string
+	Locality  pgtype.Text
+	Postcode  pgtype.Text
+	Lat       float64
+	Lng       float64
+}
+
+// Active stores within 10 km of (lat, lng), nearest first.
+func (q *Queries) StoresNear(ctx context.Context, arg StoresNearParams) ([]StoresNearRow, error) {
+	rows, err := q.db.Query(ctx, storesNear, arg.Lng, arg.Lat)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StoresNearRow
+	for rows.Next() {
+		var i StoresNearRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChainID,
+			&i.ChainName,
+			&i.Format,
+			&i.Name,
+			&i.Locality,
+			&i.Postcode,
+			&i.Lat,
+			&i.Lng,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const storesSearch = `-- name: StoresSearch :many
+SELECT s.id, s.chain_id, c.name AS chain_name, s.format, s.name, s.locality, s.postcode,
+       ST_Y(s.location::geometry)::float8 AS lat,
+       ST_X(s.location::geometry)::float8 AS lng
+FROM store s
+JOIN chain c ON c.id = s.chain_id
+WHERE s.active
+  AND lower($1::text) <% s.search_text
+ORDER BY word_similarity(lower($1::text), s.search_text) DESC, s.id
+LIMIT 20
+`
+
+type StoresSearchRow struct {
+	ID        string
+	ChainID   string
+	ChainName string
+	Format    string
+	Name      string
+	Locality  pgtype.Text
+	Postcode  pgtype.Text
+	Lat       float64
+	Lng       float64
+}
+
+// Active stores whose name, town or postcode contains words like q (pg_trgm word
+// similarity, default threshold 0.6), best match first.
+func (q *Queries) StoresSearch(ctx context.Context, q_ string) ([]StoresSearchRow, error) {
+	rows, err := q.db.Query(ctx, storesSearch, q_)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StoresSearchRow
+	for rows.Next() {
+		var i StoresSearchRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChainID,
+			&i.ChainName,
+			&i.Format,
+			&i.Name,
+			&i.Locality,
+			&i.Postcode,
+			&i.Lat,
+			&i.Lng,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

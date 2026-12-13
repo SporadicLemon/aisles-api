@@ -302,7 +302,7 @@ func (s *Service) Search(ctx context.Context, q string) ([]Store, error)
 - `Search`:
   - Trim `q`; it must be 2–60 runes, or `ErrInvalidQuery`.
   - If `Normalise` says it's a postcode, look it up and run `StoresNear` (active, within 10 km, nearest first, `LIMIT 20`).
-  - Otherwise run `StoresSearch`: `WHERE active AND search_text % lower(@q)` ordered by `word_similarity(lower(@q), search_text) DESC, id`, `LIMIT 20`, with `SET pg_trgm.word_similarity_threshold` left at the default.
+  - Otherwise run `StoresSearch`: `WHERE active AND lower(@q) <% search_text` (**Ruling, Task 5:** the word-similarity operator, not `%`; `%` compares whole strings at 0.3, so "aldi" never matched "aldi cambridge cb1 2ab") ordered by `word_similarity(lower(@q), search_text) DESC, id`, `LIMIT 20`, with `SET pg_trgm.word_similarity_threshold` left at the default.
   - A partial postcode ("CB1") falls through to the text search.
 
 Search status codes:

@@ -7,6 +7,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,6 +15,7 @@ import (
 	"github.com/mmcloughlin/geohash"
 
 	"github.com/SporadicLemon/aisles-api/internal/platform/db/dbgen"
+	"github.com/SporadicLemon/aisles-api/internal/postcodes"
 )
 
 const geohashAlphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
@@ -50,14 +52,53 @@ func (s *Service) InCell(ctx context.Context, cell string) ([]Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stores in cell: %w", err)
 	}
+	return fromRows(rows, func(r dbgen.StoresInBoxRow) row { return row(r) }), nil
+}
+
+// Search finds up to 20 stores. A full UK postcode is looked up and gives the nearest stores
+// within 10 km; anything else is matched against store names, towns and postcodes.
+func (s *Service) Search(ctx context.Context, q string) ([]Store, error) {
+	q = strings.TrimSpace(q)
+	if n := utf8.RuneCountInString(q); n < 2 || n > 60 {
+		return nil, ErrInvalidQuery
+	}
+	if pc, ok := postcodes.Normalise(q); ok {
+		if s.postcodes == nil {
+			return nil, postcodes.ErrUnavailable
+		}
+		lat, lng, err := s.postcodes.Lookup(ctx, pc)
+		if err != nil {
+			return nil, fmt.Errorf("look up postcode: %w", err)
+		}
+		rows, err := s.q.StoresNear(ctx, dbgen.StoresNearParams{Lat: lat, Lng: lng})
+		if err != nil {
+			return nil, fmt.Errorf("stores near postcode: %w", err)
+		}
+		return fromRows(rows, func(r dbgen.StoresNearRow) row { return row(r) }), nil
+	}
+	rows, err := s.q.StoresSearch(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("search stores: %w", err)
+	}
+	return fromRows(rows, func(r dbgen.StoresSearchRow) row { return row(r) }), nil
+}
+
+// row is the shape every store query returns; sqlc makes one identical type per query.
+type row dbgen.StoresInBoxRow
+
+func (r row) store() Store {
+	return Store{
+		ID: r.ID, ChainID: r.ChainID, ChainName: r.ChainName, Format: r.Format, Name: r.Name,
+		Locality: text(r.Locality), Postcode: text(r.Postcode), Lat: r.Lat, Lng: r.Lng,
+	}
+}
+
+func fromRows[T any](rows []T, conv func(T) row) []Store {
 	out := make([]Store, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Store{
-			ID: r.ID, ChainID: r.ChainID, ChainName: r.ChainName, Format: r.Format, Name: r.Name,
-			Locality: text(r.Locality), Postcode: text(r.Postcode), Lat: r.Lat, Lng: r.Lng,
-		})
+		out = append(out, conv(r).store())
 	}
-	return out, nil
+	return out
 }
 
 // Get returns one active store.
@@ -72,10 +113,7 @@ func (s *Service) Get(ctx context.Context, id string) (Store, error) {
 	if err != nil {
 		return Store{}, fmt.Errorf("store by id: %w", err)
 	}
-	return Store{
-		ID: r.ID, ChainID: r.ChainID, ChainName: r.ChainName, Format: r.Format, Name: r.Name,
-		Locality: text(r.Locality), Postcode: text(r.Postcode), Lat: r.Lat, Lng: r.Lng,
-	}, nil
+	return row(r).store(), nil
 }
 
 func validCell(cell string) bool {

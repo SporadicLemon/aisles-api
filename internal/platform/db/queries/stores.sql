@@ -17,3 +17,28 @@ SELECT s.id, s.chain_id, c.name AS chain_name, s.format, s.name, s.locality, s.p
 FROM store s
 JOIN chain c ON c.id = s.chain_id
 WHERE s.id = @id AND s.active;
+
+-- name: StoresNear :many
+-- Active stores within 10 km of (lat, lng), nearest first.
+SELECT s.id, s.chain_id, c.name AS chain_name, s.format, s.name, s.locality, s.postcode,
+       ST_Y(s.location::geometry)::float8 AS lat,
+       ST_X(s.location::geometry)::float8 AS lng
+FROM store s
+JOIN chain c ON c.id = s.chain_id
+WHERE s.active
+  AND ST_DWithin(s.location, ST_SetSRID(ST_MakePoint(@lng::float8, @lat::float8), 4326)::geography, 10000)
+ORDER BY s.location <-> ST_SetSRID(ST_MakePoint(@lng::float8, @lat::float8), 4326)::geography, s.id
+LIMIT 20;
+
+-- name: StoresSearch :many
+-- Active stores whose name, town or postcode contains words like q (pg_trgm word
+-- similarity, default threshold 0.6), best match first.
+SELECT s.id, s.chain_id, c.name AS chain_name, s.format, s.name, s.locality, s.postcode,
+       ST_Y(s.location::geometry)::float8 AS lat,
+       ST_X(s.location::geometry)::float8 AS lng
+FROM store s
+JOIN chain c ON c.id = s.chain_id
+WHERE s.active
+  AND lower(@q::text) <% s.search_text
+ORDER BY word_similarity(lower(@q::text), s.search_text) DESC, s.id
+LIMIT 20;
