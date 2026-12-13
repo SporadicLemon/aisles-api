@@ -215,7 +215,8 @@ type Service struct{ /* queries, postcodes */ }
 func NewService(pool *pgxpool.Pool, pc PostcodeLookup) *Service   // pc may be nil until Task 5
 func (s *Service) InCell(ctx context.Context, cell string) ([]Store, error)
 func (s *Service) Get(ctx context.Context, id string) (Store, error)
-func Register(mux *http.ServeMux, s *Service)   // GET /v1/stores, GET /v1/stores/{id}
+func Register(mux *http.ServeMux, s *Service, l *slog.Logger)   // GET /v1/stores, GET /v1/stores/{id}; logs unexpected errors
+// Ruling (Task 4 review): Register takes a logger, so 500s record their cause.
 // PostcodeLookup is declared here (consumer side); implemented in Task 5.
 type PostcodeLookup interface {
     Lookup(ctx context.Context, postcode string) (lat, lng float64, err error)

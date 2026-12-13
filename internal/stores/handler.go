@@ -2,15 +2,22 @@ package stores
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
 )
 
-// Register adds the store routes to mux.
-func Register(mux *http.ServeMux, s *Service) {
-	mux.HandleFunc("GET /v1/stores", s.handleInCell)
-	mux.HandleFunc("GET /v1/stores/{id}", s.handleGet)
+// Register adds the store routes to mux. Unexpected errors are logged to l.
+func Register(mux *http.ServeMux, s *Service, l *slog.Logger) {
+	h := handler{svc: s, log: l}
+	mux.HandleFunc("GET /v1/stores", h.inCell)
+	mux.HandleFunc("GET /v1/stores/{id}", h.get)
+}
+
+type handler struct {
+	svc *Service
+	log *slog.Logger
 }
 
 type storesResponse struct {
@@ -23,29 +30,30 @@ type storeResponse struct {
 	Attribution string `json:"attribution"`
 }
 
-func (s *Service) handleInCell(w http.ResponseWriter, r *http.Request) {
-	found, err := s.InCell(r.Context(), r.URL.Query().Get("cell"))
+func (h handler) inCell(w http.ResponseWriter, r *http.Request) {
+	found, err := h.svc.InCell(r.Context(), r.URL.Query().Get("cell"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found, Attribution: Attribution})
 }
 
-func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
-	store, err := s.Get(r.Context(), r.PathValue("id"))
+func (h handler) get(w http.ResponseWriter, r *http.Request) {
+	store, err := h.svc.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
-		writeError(w, err)
+		h.writeError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	httpjson.Write(w, http.StatusOK, storeResponse{Store: store, Attribution: Attribution})
 }
 
-// writeError maps service errors to the API's error responses. Anything unexpected is a
-// 500 that hides the cause from the client; the caller's logs and Recover see the rest.
-func writeError(w http.ResponseWriter, err error) {
+// writeError maps service errors to the API's error responses. Anything unexpected is
+// logged with its cause (but never the query string, which holds a location) and sent as
+// a 500 that hides the cause from the client.
+func (h handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidCell):
 		httpjson.Error(w, http.StatusBadRequest, "invalid_cell", "cell must be a 5-character geohash.")
@@ -56,6 +64,8 @@ func writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrNotFound):
 		httpjson.Error(w, http.StatusNotFound, "store_not_found", "No store has that id.")
 	default:
+		h.log.ErrorContext(r.Context(), "store request failed",
+			slog.String("path", r.URL.Path), slog.String("error", err.Error()))
 		httpjson.Error(w, http.StatusInternalServerError, "internal_error", "Something went wrong.")
 	}
 }

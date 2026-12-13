@@ -1,12 +1,15 @@
 package stores_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SporadicLemon/aisles-api/internal/platform/dbtest"
@@ -18,7 +21,7 @@ var update = flag.Bool("update", false, "rewrite golden files")
 func serve(t *testing.T, svc *stores.Service, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	stores.Register(mux, svc)
+	stores.Register(mux, svc, slog.New(slog.DiscardHandler))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 	return rec
@@ -107,5 +110,28 @@ func TestStoresErrors(t *testing.T) {
 		if rec.Header().Get("Cache-Control") != "" {
 			t.Errorf("%s: errors must not be cached", tt.path)
 		}
+	}
+}
+
+func TestUnexpectedErrorsAreLoggedNotShown(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	svc := stores.NewService(pool, nil)
+	pool.Close() // every query now fails with "closed pool"
+
+	var logs bytes.Buffer
+	mux := http.NewServeMux()
+	stores.Register(mux, svc, slog.New(slog.NewJSONHandler(&logs, nil)))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stores?cell=u120f", nil))
+
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "closed") {
+		t.Errorf("response = %d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(logs.String(), "closed pool") {
+		t.Errorf("cause not logged: %q", logs.String())
+	}
+	if strings.Contains(logs.String(), "u120f") {
+		t.Errorf("log contains the cell: %q", logs.String())
 	}
 }
