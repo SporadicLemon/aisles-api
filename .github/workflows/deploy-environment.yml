@@ -1,0 +1,124 @@
+name: Deploy environment
+
+# Called by deploy.yml once per environment. Runs migrations against the environment's
+# database, keeps its Secret Manager copy of DATABASE_URL up to date, then deploys the API
+# service and the weekly import job from the already-built image.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: staging or production
+        required: true
+        type: string
+      image:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  REGION: europe-west2
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.smoke.outputs.url }}
+    env:
+      IMAGE: ${{ inputs.image }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      IMPORT_JOB: ${{ vars.CLOUD_RUN_IMPORT_JOB }}
+      DB_SECRET_NAME: ${{ vars.DB_SECRET_NAME }}
+      RUNTIME_SA: ${{ vars.GCP_RUNTIME_SA }}
+    steps:
+      - name: Check the environment is configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          missing=""
+          for name in SERVICE IMPORT_JOB DB_SECRET_NAME RUNTIME_SA DATABASE_URL; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The ${{ inputs.environment }} environment is missing:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Migrate the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: go run ./cmd/aisles-admin migrate
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Copy DATABASE_URL into Secret Manager when it has changed
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          current="$(gcloud secrets versions access latest --secret "$DB_SECRET_NAME" 2>/dev/null || true)"
+          if [ "$current" != "$DATABASE_URL" ]; then
+            printf '%s' "$DATABASE_URL" | gcloud secrets versions add "$DB_SECRET_NAME" --data-file=-
+            echo "Added a new version of $DB_SECRET_NAME."
+          else
+            echo "$DB_SECRET_NAME is already up to date."
+          fi
+
+      - name: Deploy the API
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --service-account "$RUNTIME_SA" \
+            --set-secrets "DATABASE_URL=${DB_SECRET_NAME}:latest" \
+            --set-env-vars "TRUSTED_PROXY_HOPS=1,LOG_LEVEL=info" \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 1 \
+            --memory 256Mi \
+            --min-instances 0 \
+            --max-instances 3 \
+            --quiet
+
+      - name: Deploy the weekly store import job
+        run: |
+          gcloud run jobs deploy "$IMPORT_JOB" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --service-account "$RUNTIME_SA" \
+            --set-secrets "DATABASE_URL=${DB_SECRET_NAME}:latest" \
+            --command /aisles-admin \
+            --args import-stores \
+            --task-timeout 15m \
+            --max-retries 1 \
+            --memory 512Mi \
+            --quiet
+
+      - name: Smoke test
+        id: smoke
+        run: |
+          url="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors "$url/readyz"
