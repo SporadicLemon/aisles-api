@@ -353,7 +353,8 @@ type Layout struct {
 }
 func NewService(pool *pgxpool.Pool, stores storeGetter) *Service
 func (s *Service) ForStore(ctx context.Context, storeID string) (Layout, error)
-func (l Layout) ETag() string           // `"` + scope + ":" + scopeID + ":" + version + `"` — strong, quoted
+func (l Layout) ETag() string           // `"` + scope + ":" + scopeID + ":" + version + ":" + 12 hex of a content hash + `"` — strong, quoted
+// Ruling (Task 6 review): the content hash means a recompute that forgets to bump version still changes the ETag.
 func Register(mux *http.ServeMux, s *Service, l *slog.Logger)  // GET /v1/layouts/{storeId}; logger as in Task 4
 ```
 

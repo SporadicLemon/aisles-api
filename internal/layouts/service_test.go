@@ -3,6 +3,7 @@ package layouts_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -93,10 +94,25 @@ func TestUnknownStoreIs404(t *testing.T) {
 	}
 }
 
-func TestETag(t *testing.T) {
+func TestETagChangesWithContent(t *testing.T) {
 	t.Parallel()
-	l := layouts.Layout{Scope: "chain_format", ScopeID: "aldi/supermarket", Version: 7}
-	if got := l.ETag(); got != `"chain_format:aldi/supermarket:7"` {
-		t.Fatalf("ETag = %s", got)
+	base := layouts.Layout{Scope: "chain_format", ScopeID: "aldi/supermarket", Ordering: []string{"produce", "bakery"}, Version: 7}
+	etag := base.ETag()
+	if !strings.HasPrefix(etag, `"chain_format:aldi/supermarket:7:`) || !strings.HasSuffix(etag, `"`) {
+		t.Fatalf("ETag = %s", etag)
+	}
+	if base.ETag() != etag {
+		t.Fatal("ETag is not stable")
+	}
+	reordered := base
+	reordered.Ordering = []string{"bakery", "produce"}
+	conf := float32(0.5)
+	moreConfident := base
+	moreConfident.Confidence = &conf
+	// A recompute that forgets to bump version must still change the ETag.
+	for name, l := range map[string]layouts.Layout{"ordering": reordered, "confidence": moreConfident} {
+		if l.ETag() == etag {
+			t.Errorf("changing %s kept the ETag %s", name, etag)
+		}
 	}
 }

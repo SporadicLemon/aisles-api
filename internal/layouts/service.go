@@ -3,6 +3,8 @@ package layouts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -34,9 +36,22 @@ type Layout struct {
 	Version    int      `json:"version"`
 }
 
-// ETag identifies this version of the layout. It is strong and quoted.
+// ETag identifies this layout's content: its source and version, plus a hash of what it
+// says, so a recompute that forgets to bump version still changes it. It leaves out
+// StoreID because each store has its own URL. It is strong and quoted.
 func (l Layout) ETag() string {
-	return `"` + l.Scope + ":" + l.ScopeID + ":" + strconv.Itoa(l.Version) + `"`
+	h := sha256.New()
+	for _, id := range l.Ordering {
+		h.Write([]byte(id))
+		h.Write([]byte{0})
+	}
+	if l.Confidence != nil {
+		h.Write([]byte(strconv.FormatFloat(float64(*l.Confidence), 'g', -1, 32)))
+	}
+	h.Write([]byte{0})
+	h.Write([]byte(strconv.Itoa(l.SampleSize)))
+	sum := hex.EncodeToString(h.Sum(nil))[:12]
+	return `"` + l.Scope + ":" + l.ScopeID + ":" + strconv.Itoa(l.Version) + ":" + sum + `"`
 }
 
 // Service picks the best layout for a store.

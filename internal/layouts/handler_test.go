@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SporadicLemon/aisles-api/internal/layouts"
@@ -58,7 +59,7 @@ func TestETagAnd304(t *testing.T) {
 	_, svc := setup(t)
 	first := get(t, svc, "/v1/layouts/"+storeID, "")
 	etag := first.Header().Get("ETag")
-	if etag != `"national:gb:1"` {
+	if !strings.HasPrefix(etag, `"national:gb:1:`) {
 		t.Fatalf("ETag = %q", etag)
 	}
 	for _, inm := range []string{etag, `"other", ` + etag, "W/" + etag, "*"} {
@@ -70,7 +71,7 @@ func TestETagAnd304(t *testing.T) {
 			t.Errorf("If-None-Match %s: 304 without the ETag", inm)
 		}
 	}
-	if rec := get(t, svc, "/v1/layouts/"+storeID, `"national:gb:0"`); rec.Code != http.StatusOK {
+	if rec := get(t, svc, "/v1/layouts/"+storeID, `"national:gb:1"`); rec.Code != http.StatusOK {
 		t.Errorf("stale ETag: status %d, want 200", rec.Code)
 	}
 }
