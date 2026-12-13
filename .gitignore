@@ -1,8 +1,22 @@
+# IDE / OS
 .idea/
+.vscode/
 *.iml
 .DS_Store
-.env
+
+# Build & test output
 /bin/
+/dist/
 *.exe
 *.test
 *.out
+coverage.*
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Go workspace
+go.work
+go.work.sum

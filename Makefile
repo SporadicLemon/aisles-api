@@ -1,0 +1,56 @@
+BINARY  := aisles-api
+PKG     := github.com/SporadicLemon/aisles-api
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+IMAGE   ?= $(BINARY):$(VERSION)
+
+.DEFAULT_GOAL := help
+
+.PHONY: help
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+.PHONY: build
+build: ## Build the binary into ./bin
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/$(BINARY)
+
+.PHONY: run
+run: ## Run the API locally
+	go run ./cmd/$(BINARY)
+
+.PHONY: test
+test: ## Run tests with the race detector
+	go test -race -count=1 ./...
+
+.PHONY: cover
+cover: ## Run tests and write coverage report
+	go test -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
+	go tool cover -func=coverage.out | tail -1
+
+.PHONY: lint
+lint: ## Run golangci-lint
+	golangci-lint run ./...
+
+.PHONY: fmt
+fmt: ## Format code
+	golangci-lint fmt ./...
+
+.PHONY: vuln
+vuln: ## Scan dependencies for known vulnerabilities
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+.PHONY: tidy
+tidy: ## Tidy and verify go.mod
+	go mod tidy
+	go mod verify
+
+.PHONY: check
+check: tidy lint test vuln ## Run everything CI runs
+
+.PHONY: docker
+docker: ## Build the Docker image
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+
+.PHONY: clean
+clean: ## Remove build artefacts
+	rm -rf bin coverage.out
