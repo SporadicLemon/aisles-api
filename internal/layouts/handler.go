@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
+	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
 )
 
@@ -24,6 +25,7 @@ func Register(mux *http.ServeMux, s *Service, l *slog.Logger) {
 		case err != nil:
 			l.ErrorContext(r.Context(), "layout request failed",
 				slog.String("path", r.URL.Path), slog.String("error", err.Error()))
+			observability.CaptureError(r.Context(), err)
 			httpjson.Error(w, http.StatusInternalServerError, "internal_error", "Something went wrong.")
 			return
 		}

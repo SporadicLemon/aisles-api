@@ -39,13 +39,17 @@ jobs:
       IMPORT_JOB: ${{ vars.CLOUD_RUN_IMPORT_JOB }}
       DB_SECRET_NAME: ${{ vars.DB_SECRET_NAME }}
       RUNTIME_SA: ${{ vars.GCP_RUNTIME_SA }}
+      # Not a secret (it only allows sending events), but kept out of the public repo.
+      SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      # Sunday, Europe/London; matches the Cloud Scheduler triggers in docs/deploy.md.
+      IMPORT_SCHEDULE: ${{ inputs.environment == 'production' && '0 4 * * 0' || '0 3 * * 0' }}
     steps:
       - name: Check the environment is configured
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           missing=""
-          for name in SERVICE IMPORT_JOB DB_SECRET_NAME RUNTIME_SA DATABASE_URL; do
+          for name in SERVICE IMPORT_JOB DB_SECRET_NAME RUNTIME_SA DATABASE_URL SENTRY_DSN; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
@@ -93,7 +97,7 @@ jobs:
             --region "$REGION" \
             --service-account "$RUNTIME_SA" \
             --set-secrets "DATABASE_URL=${DB_SECRET_NAME}:latest" \
-            --set-env-vars "TRUSTED_PROXY_HOPS=1,LOG_LEVEL=info" \
+            --set-env-vars "TRUSTED_PROXY_HOPS=1,LOG_LEVEL=info,SENTRY_DSN=${SENTRY_DSN},SENTRY_ENVIRONMENT=${{ inputs.environment }}" \
             --allow-unauthenticated \
             --port 8080 \
             --cpu 1 \
@@ -109,6 +113,7 @@ jobs:
             --region "$REGION" \
             --service-account "$RUNTIME_SA" \
             --set-secrets "DATABASE_URL=${DB_SECRET_NAME}:latest" \
+            --set-env-vars "SENTRY_DSN=${SENTRY_DSN},SENTRY_ENVIRONMENT=${{ inputs.environment }},IMPORT_SCHEDULE=${IMPORT_SCHEDULE}" \
             --command /aisles-admin \
             --args import-stores \
             --task-timeout 15m \

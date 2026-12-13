@@ -61,6 +61,10 @@ the query string of `/v1/stores` requests, because it can hold a location.
 | `POSTCODES_BASE_URL` | `https://api.postcodes.io` | Postcode lookups. |
 | `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | OpenStreetMap store import. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `SENTRY_DSN` | (off) | Sends errors, traces, warning and error logs to Sentry (`the-cheapest-pint/aisles-api`). Get it with `sentry dsn list the-cheapest-pint/aisles-api`. Unset sends nothing. No query strings, bodies, cookies or headers beyond `User-Agent` and `X-Request-Id` are sent. |
+| `SENTRY_ENVIRONMENT` | `development` | `staging` or `production` on Cloud Run. |
+| `SENTRY_TRACES_SAMPLE_RATE` | `1.0` in development, else `0.1` | Share of requests traced (0–1). `/healthz` and `/readyz` are never traced. |
+| `IMPORT_SCHEDULE` | (off) | Crontab (Europe/London) of the store import. With `SENTRY_DSN`, `import-stores` reports Sentry Crons check-ins to the monitor `store-import-<environment>`. |
 | `CORS_ALLOW_ORIGIN` | (off) | One exact origin allowed to call the API from a browser, for local Swagger UI. Leave unset in staging and production. |
 
 ## Commands

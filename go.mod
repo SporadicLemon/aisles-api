@@ -4,6 +4,8 @@ go 1.26.12
 
 require (
 	github.com/getkin/kin-openapi v0.154.0
+	github.com/getsentry/sentry-go v0.50.1
+	github.com/getsentry/sentry-go/slog v0.50.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/mmcloughlin/geohash v0.10.0
 	github.com/pressly/goose/v3 v3.30.2
@@ -28,7 +30,7 @@ require (
 	github.com/coreos/go-semver v0.3.1 // indirect
 	github.com/cpuguy83/dockercfg v0.3.2 // indirect
 	github.com/cubicdaiya/gonp v1.0.4 // indirect
-	github.com/davecgh/go-spew v1.1.1 // indirect
+	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/distribution/reference v0.6.0 // indirect
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect

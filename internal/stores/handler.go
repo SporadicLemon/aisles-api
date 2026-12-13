@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
+	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 	"github.com/SporadicLemon/aisles-api/internal/postcodes"
 )
 
@@ -84,6 +85,7 @@ func (h handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		h.log.ErrorContext(r.Context(), "store request failed",
 			slog.String("path", r.URL.Path), slog.String("error", err.Error()))
+		observability.CaptureError(r.Context(), err)
 		httpjson.Error(w, http.StatusInternalServerError, "internal_error", "Something went wrong.")
 	}
 }

@@ -511,6 +511,8 @@ The response lists Cambridge stores with the attribution.
 
 ### Task 8a: Sentry error monitoring, tracing and import cron
 
+> **Ruling (during Task 8a):** the cron monitor is `store-import-<environment>`, not `store-import`, because staging (03:00) and production (04:00) run on different schedules and one monitor holds one schedule. Its crontab comes from `IMPORT_SCHEDULE`, set by `deploy-environment.yml`; unset, no check-ins are sent. The SDK binds a DSN-less client by default, so "Sentry is on" means a client **with a DSN**. `/healthz` and `/readyz` transactions are dropped.
+
 Added at your request after Task 8, so it ships with the first deploy (Task 9). The Sentry project already exists: org `the-cheapest-pint`, project `aisles-api` (platform `go-http`, team `backend`). Its DSN is **not** committed, because the repo is public. Read it with `sentry dsn list the-cheapest-pint/aisles-api` (the Sentry CLI is installed and logged in on this machine).
 
 **Files:**
@@ -566,15 +568,15 @@ func LogHandler(ctx context.Context) slog.Handler
   - Extend `--set-env-vars` in `deploy-environment.yml` with `SENTRY_DSN=${{ vars.SENTRY_DSN }},SENTRY_ENVIRONMENT=${{ inputs.environment }}`, for both the service and the import job.
   - Add `SENTRY_DSN` to the "Check the environment is configured" step.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `TestLoadSentryDefaults` / `TestLoadSentryRejectsBadRate`.
   - `TestScrubRemovesQueryHeadersAndBody`: an event for `/v1/stores?postcode=CB1+2AB` keeps no postcode anywhere.
   - `TestInitWithoutDSNIsNoop`.
   - `TestPanicIsCapturedAndStillJSON500`: use `sentry.Init` with a fake `Transport`, a panicking route and the real chain → one event, and the client still gets the JSON 500.
   - `TestHandlerErrorIsCaptured`: a 500 from `stores` → one event.
-- [ ] **Step 2: Run** `go test ./...`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Verify against real Sentry.**
+- [x] **Step 2: Run** `go test ./...`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Verify against real Sentry.**
   1. Run `make check`. Expected: PASS.
   2. Run the API with `SENTRY_DSN=$(sentry dsn list the-cheapest-pint/aisles-api --json | jq -r '.data[0].dsn')`.
   3. Add a **temporary** route `GET /sentry-test-error` that returns `errors.New("Sentry test error <unix time>")` through `CaptureError` and a 500. Call it, then call `/healthz` so a trace is sent.
@@ -590,7 +592,7 @@ func LogHandler(ctx context.Context) slog.Handler
 
   Show the user the title, message and link. Confirm the stack trace shows source lines, and that the event has no query string and no headers beyond the two allowed.
   5. Resolve the test issue, then **remove the temporary route**.
-- [ ] **Step 5: Commit** `feat(observability): Sentry errors, tracing, logs and import cron`.
+- [x] **Step 5: Commit** `feat(observability): Sentry errors, tracing, logs and import cron`.
 
 ---
 

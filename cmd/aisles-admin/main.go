@@ -17,6 +17,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/importer"
 	"github.com/SporadicLemon/aisles-api/internal/platform/config"
 	"github.com/SporadicLemon/aisles-api/internal/platform/db"
+	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 )
 
 const usage = `usage: aisles-admin <command>
@@ -25,6 +26,9 @@ commands:
   migrate         apply database migrations
   import-stores   import UK stores from OpenStreetMap (Overpass)
 `
+
+// Set at build time via -ldflags; it names the release in Sentry.
+var version = "dev"
 
 var (
 	errUsage      = errors.New("unknown command")
@@ -50,7 +54,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	log := slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	flush, err := observability.Init(cfg, "aisles-admin@"+version)
+	if err != nil {
+		return err
+	}
+	defer flush()
+	log := slog.New(observability.WithLogs(ctx, slog.NewJSONHandler(out, &slog.HandlerOptions{Level: cfg.LogLevel})))
 
 	switch args[0] {
 	case "migrate":
@@ -60,19 +69,27 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		log.InfoContext(ctx, "migrations applied")
 		return nil
 	default: // import-stores
-		pool, err := db.Open(ctx, cfg.DatabaseURL)
-		if err != nil {
-			return fmt.Errorf("open database: %w", err)
-		}
-		defer pool.Close()
-		res, err := importer.Run(ctx, pool, importer.NewOverpass(cfg.OverpassURL, nil), time.Now)
-		if err != nil {
-			return fmt.Errorf("import stores: %w", err)
-		}
-		b, _ := json.Marshal(res)
-		log.InfoContext(ctx, "stores imported", slog.String("result", string(b)))
-		return importResultError(res)
+		err := observability.WithCheckIn("store-import-"+cfg.SentryEnvironment, cfg.ImportSchedule, func() error {
+			return importStores(ctx, cfg, log)
+		})
+		observability.CaptureError(ctx, err)
+		return err
 	}
+}
+
+func importStores(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer pool.Close()
+	res, err := importer.Run(ctx, pool, importer.NewOverpass(cfg.OverpassURL, nil), time.Now)
+	if err != nil {
+		return fmt.Errorf("import stores: %w", err)
+	}
+	b, _ := json.Marshal(res)
+	log.InfoContext(ctx, "stores imported", slog.String("result", string(b)))
+	return importResultError(res)
 }
 
 // importResultError fails the job when the import looked incomplete. The stores it did see

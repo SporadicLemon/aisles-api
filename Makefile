@@ -13,7 +13,7 @@ help: ## Show this help
 .PHONY: build
 build: ## Build both binaries into ./bin
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/$(BINARY)
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/aisles-admin ./cmd/aisles-admin
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/aisles-admin ./cmd/aisles-admin
 
 .PHONY: run
 run: ## Run the API locally

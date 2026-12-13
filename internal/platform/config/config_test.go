@@ -26,6 +26,9 @@ func TestLoadDefaultsAndValidation(t *testing.T) {
 		PostcodesBaseURL: "https://api.postcodes.io",
 		OverpassURL:      "https://overpass-api.de/api/interpreter",
 		LogLevel:         slog.LevelInfo,
+
+		SentryEnvironment:      "development",
+		SentryTracesSampleRate: 1.0,
 	}
 	if cfg != want {
 		t.Fatalf("cfg = %+v, want %+v", cfg, want)
@@ -70,4 +73,48 @@ func TestLoadCORSAllowOrigin(t *testing.T) {
 			t.Errorf("CORS_ALLOW_ORIGIN=%q: err = %v", bad, err)
 		}
 	}
+}
+
+func TestLoadSentry(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Load(env(map[string]string{
+		"DATABASE_URL":       "x",
+		"SENTRY_DSN":         " https://k@o1.ingest.sentry.io/2 ",
+		"SENTRY_ENVIRONMENT": "production",
+		"IMPORT_SCHEDULE":    "0 4 * * 0",
+	}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SentryDSN != "https://k@o1.ingest.sentry.io/2" || cfg.SentryEnvironment != "production" ||
+		cfg.SentryTracesSampleRate != 0.1 || cfg.ImportSchedule != "0 4 * * 0" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+
+	cfg, err = Load(env(map[string]string{"DATABASE_URL": "x", "SENTRY_TRACES_SAMPLE_RATE": "0.25"}))
+	if err != nil || cfg.SentryTracesSampleRate != 0.25 {
+		t.Fatalf("rate = %v, err = %v", cfg.SentryTracesSampleRate, err)
+	}
+
+	for _, vars := range []map[string]string{
+		{"DATABASE_URL": "x", "SENTRY_TRACES_SAMPLE_RATE": "1.5"},
+		{"DATABASE_URL": "x", "SENTRY_TRACES_SAMPLE_RATE": "lots"},
+		{"DATABASE_URL": "x", "IMPORT_SCHEDULE": "weekly"},
+	} {
+		if _, err := Load(env(vars)); err == nil {
+			t.Errorf("Load(%v): want an error", vars)
+		} else if name := firstKeyExcept(vars, "DATABASE_URL"); !strings.Contains(err.Error(), name) {
+			t.Errorf("Load(%v) = %v, want it to name %s", vars, err, name)
+		}
+	}
+}
+
+func firstKeyExcept(vars map[string]string, skip string) string {
+	for k := range vars {
+		if k != skip {
+			return k
+		}
+	}
+	return ""
 }

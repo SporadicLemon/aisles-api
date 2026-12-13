@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
     -o /out/aisles-api ./cmd/aisles-api && \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/aisles-admin ./cmd/aisles-admin
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/aisles-admin ./cmd/aisles-admin
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/aisles-api /aisles-api

@@ -16,6 +16,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/platform/config"
 	"github.com/SporadicLemon/aisles-api/internal/platform/db"
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
+	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 	"github.com/SporadicLemon/aisles-api/internal/postcodes"
 	"github.com/SporadicLemon/aisles-api/internal/server"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
@@ -41,14 +42,22 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	flush, err := observability.Init(cfg, "aisles-api@"+version)
+	if err != nil {
+		return err
+	}
+	defer flush()
+	logger := slog.New(observability.WithLogs(ctx,
+		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
 	slog.SetDefault(logger)
 
 	openCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	pool, err := db.Open(openCtx, cfg.DatabaseURL)
 	cancel()
 	if err != nil {
-		return fmt.Errorf("database: %w", err)
+		err = fmt.Errorf("database: %w", err)
+		observability.CaptureError(ctx, err)
+		return err
 	}
 	defer pool.Close()
 

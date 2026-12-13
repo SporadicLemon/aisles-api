@@ -23,6 +23,16 @@ type Config struct {
 	// CORSAllowOrigin is one exact origin allowed to read responses in a browser (local
 	// Swagger UI). Empty, the default, sends no CORS headers.
 	CORSAllowOrigin string
+	// SentryDSN turns Sentry on. Empty, the default, sends nothing (tests, CI, local).
+	SentryDSN string
+	// SentryEnvironment separates development, staging and production in Sentry.
+	SentryEnvironment string
+	// SentryTracesSampleRate is the share of requests traced: 1.0 in development, 0.1
+	// elsewhere unless SENTRY_TRACES_SAMPLE_RATE says otherwise.
+	SentryTracesSampleRate float64
+	// ImportSchedule is the crontab (Europe/London) the store import runs on. When set
+	// with SentryDSN, aisles-admin import-stores reports Sentry Crons check-ins.
+	ImportSchedule string
 }
 
 // Load builds a Config from getenv (usually os.Getenv), applying defaults and checking
@@ -80,6 +90,25 @@ func Load(getenv func(string) string) (Config, error) {
 		} else {
 			cfg.CORSAllowOrigin = v
 		}
+	}
+
+	cfg.SentryDSN = strings.TrimSpace(getenv("SENTRY_DSN"))
+	cfg.SentryEnvironment = orDefault(getenv("SENTRY_ENVIRONMENT"), "development")
+	cfg.SentryTracesSampleRate = 0.1
+	if cfg.SentryEnvironment == "development" {
+		cfg.SentryTracesSampleRate = 1.0
+	}
+	if v := strings.TrimSpace(getenv("SENTRY_TRACES_SAMPLE_RATE")); v != "" {
+		rate, perr := strconv.ParseFloat(v, 64)
+		if perr != nil || rate < 0 || rate > 1 {
+			errs = append(errs, fmt.Errorf("SENTRY_TRACES_SAMPLE_RATE must be a number from 0 to 1, got %q", v))
+		} else {
+			cfg.SentryTracesSampleRate = rate
+		}
+	}
+	cfg.ImportSchedule = strings.TrimSpace(getenv("IMPORT_SCHEDULE"))
+	if f := strings.Fields(cfg.ImportSchedule); cfg.ImportSchedule != "" && len(f) != 5 {
+		errs = append(errs, fmt.Errorf("IMPORT_SCHEDULE must be a five-field crontab such as \"0 4 * * 0\", got %q", cfg.ImportSchedule))
 	}
 
 	if err := errors.Join(errs...); err != nil {

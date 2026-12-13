@@ -13,6 +13,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/layouts"
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
+	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
 )
 
@@ -62,6 +63,9 @@ func NewRouter(d Deps) http.Handler {
 		middleware.RequestID(),
 		middleware.Logging(d.Logger),
 		middleware.Recover(d.Logger),
+		// Inside Recover: Sentry records the panic and re-panics, then Recover writes the
+		// JSON 500. A no-op unless observability.Init ran with a DSN.
+		observability.Middleware(),
 		middleware.SecurityHeaders(),
 		middleware.CORS(d.CORSAllowOrigin),
 		middleware.LimitBody(maxBody),
