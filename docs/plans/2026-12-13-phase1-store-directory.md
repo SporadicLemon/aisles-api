@@ -354,7 +354,7 @@ type Layout struct {
 func NewService(pool *pgxpool.Pool, stores storeGetter) *Service
 func (s *Service) ForStore(ctx context.Context, storeID string) (Layout, error)
 func (l Layout) ETag() string           // `"` + scope + ":" + scopeID + ":" + version + `"` — strong, quoted
-func Register(mux *http.ServeMux, s *Service)  // GET /v1/layouts/{storeId}
+func Register(mux *http.ServeMux, s *Service, l *slog.Logger)  // GET /v1/layouts/{storeId}; logger as in Task 4
 ```
 
 - `ForStore`: look the store up (unknown → `stores.ErrNotFound`), then return the first layout row found in this order:
