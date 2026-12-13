@@ -7,6 +7,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -59,7 +60,7 @@ func (s *Service) InCell(ctx context.Context, cell string) ([]Store, error) {
 // within 10 km; anything else is matched against store names, towns and postcodes.
 func (s *Service) Search(ctx context.Context, q string) ([]Store, error) {
 	q = strings.TrimSpace(q)
-	if n := utf8.RuneCountInString(q); n < 2 || n > 60 {
+	if !validQuery(q) {
 		return nil, ErrInvalidQuery
 	}
 	if pc, ok := postcodes.Normalise(q); ok {
@@ -114,6 +115,15 @@ func (s *Service) Get(ctx context.Context, id string) (Store, error) {
 		return Store{}, fmt.Errorf("store by id: %w", err)
 	}
 	return row(r).store(), nil
+}
+
+// validQuery accepts 2 to 60 characters of valid UTF-8 with at least one letter or digit
+// and no NUL. Anything else would only reach Postgres to fail or to scan the whole index.
+func validQuery(q string) bool {
+	if n := utf8.RuneCountInString(q); n < 2 || n > 60 || !utf8.ValidString(q) || strings.ContainsRune(q, 0) {
+		return false
+	}
+	return strings.IndexFunc(q, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
 }
 
 func validCell(cell string) bool {

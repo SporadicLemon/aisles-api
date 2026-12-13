@@ -1,10 +1,13 @@
 package stores_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -95,7 +98,7 @@ func TestSearchByTownFindsBrandAndTown(t *testing.T) {
 func TestSearchRejectsShortAndLongQueries(t *testing.T) {
 	t.Parallel()
 	svc := stores.NewService(nil, nil)
-	for _, q := range []string{"", "a", "  b  ", strings.Repeat("x", 61)} {
+	for _, q := range []string{"", "a", "  b  ", strings.Repeat("x", 61), "\xff\xfe", "ab\x00", "--", "!!"} {
 		if _, err := svc.Search(t.Context(), q); !errors.Is(err, stores.ErrInvalidQuery) {
 			t.Errorf("Search(%q) error = %v, want ErrInvalidQuery", q, err)
 		}
@@ -138,4 +141,34 @@ func TestSearchJSON(t *testing.T) {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
 	golden(t, "search.golden.json", rec.Body.Bytes())
+}
+
+func TestSearchFailuresNeverLogTheQuery(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	svc := stores.NewService(pool, nil)
+	pool.Close()
+
+	var logs bytes.Buffer
+	mux := http.NewServeMux()
+	stores.Register(mux, svc, slog.New(slog.NewJSONHandler(&logs, nil)))
+	for _, q := range []string{"secretword", "CB1+2AB"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stores/search?q="+q, nil))
+		if rec.Code < 500 {
+			t.Errorf("q=%s: status %d, want a 5xx", q, rec.Code)
+		}
+	}
+	if s := strings.ToLower(logs.String()); strings.Contains(s, "secretword") || strings.Contains(s, "cb1") {
+		t.Fatalf("log contains the query: %s", logs.String())
+	}
+}
+
+func TestSearchIsNotPubliclyCached(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	rec := serve(t, stores.NewService(pool, &fakePostcodes{lat: 52.2, lng: 0.13}), "/v1/stores/search?q=CB1+2AB")
+	if got := rec.Header().Get("Cache-Control"); got != "private, max-age=3600" {
+		t.Fatalf("Cache-Control = %q, want private", got)
+	}
 }

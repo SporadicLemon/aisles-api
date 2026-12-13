@@ -48,7 +48,8 @@ func (h handler) search(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	// The URL can hold a postcode, so only the phone may cache it, never a shared cache.
+	w.Header().Set("Cache-Control", "private, max-age=3600")
 	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found, Attribution: Attribution})
 }
 
