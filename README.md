@@ -26,6 +26,15 @@ curl 'localhost:8080/v1/stores?cell=u120f'
 
 ## API
 
+The full description is [`api/openapi.yaml`](api/openapi.yaml); a test checks it against the
+real router and the golden response files, so it stays accurate. To try the API:
+
+- **GoLand:** open [`api/api.http`](api/api.http), pick `local` (or `staging` / `production`)
+  in the environment selector and run the requests. Or open `api/openapi.yaml` and use the
+  Swagger UI preview's "Try it out".
+- **Swagger UI in a browser:** start the API with `CORS_ALLOW_ORIGIN=http://localhost:8081 make run`,
+  then `make swagger` and open http://localhost:8081.
+
 Every response is JSON. Errors look like `{"error":{"code":"…","message":"…"}}`.
 
 | Endpoint | What it returns |
@@ -52,6 +61,7 @@ the query string of `/v1/stores` requests, because it can hold a location.
 | `POSTCODES_BASE_URL` | `https://api.postcodes.io` | Postcode lookups. |
 | `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | OpenStreetMap store import. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `CORS_ALLOW_ORIGIN` | (off) | One exact origin allowed to call the API from a browser, for local Swagger UI. Leave unset in staging and production. |
 
 ## Commands
 

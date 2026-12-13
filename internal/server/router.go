@@ -28,6 +28,7 @@ type Deps struct {
 	Layouts          *layouts.Service
 	Limiter          *middleware.IPLimiter
 	TrustedProxyHops int
+	CORSAllowOrigin  string // empty: no CORS headers
 }
 
 // NewRouter returns the root HTTP handler.
@@ -62,6 +63,7 @@ func NewRouter(d Deps) http.Handler {
 		middleware.Logging(d.Logger),
 		middleware.Recover(d.Logger),
 		middleware.SecurityHeaders(),
+		middleware.CORS(d.CORSAllowOrigin),
 		middleware.LimitBody(maxBody),
 		exceptLiveness(middleware.RateLimit(d.Limiter, d.TrustedProxyHops)),
 	)

@@ -1,0 +1,346 @@
+openapi: 3.0.3
+info:
+  title: Aisles API
+  version: "1"
+  description: |
+    A directory of UK supermarkets and the order to walk their categories in, for the
+    Sortie shopping-list app.
+
+    Store data © OpenStreetMap contributors, ODbL 1.0. Every response that contains stores
+    carries an `attribution` field, which apps must display.
+
+    Requests are rate limited per IP (IPv6 per /64): 10 a second, bursts of 30. Over the
+    limit gives `429 rate_limited` with `Retry-After: 1`. `/healthz` is exempt.
+
+    This file is checked against the golden response files and the real router by
+    `api/openapi_test.go`.
+  license:
+    name: Store data under the ODbL 1.0
+    url: https://opendatacommons.org/licenses/odbl/1-0/
+servers:
+  - url: http://localhost:8080
+    description: Local (make run)
+tags:
+  - name: stores
+  - name: layouts
+  - name: health
+
+paths:
+  /v1/stores:
+    get:
+      tags: [stores]
+      operationId: storesInCell
+      summary: Stores near a geohash cell
+      description: |
+        Active stores in a 5-character geohash cell and its 8 neighbours (about 15 km
+        across), nearest the cell's centre first, at most 200. The phone sends the cell,
+        never its exact position, and picks the nearest store itself.
+      parameters:
+        - name: cell
+          in: query
+          required: true
+          description: A 5-character geohash. Cambridge is `u120f`, central London `gcpvj`.
+          schema: {type: string, pattern: "^[0-9b-hjkmnp-z]{5}$", example: u120f}
+      responses:
+        "200":
+          description: Stores, nearest first. Cached publicly for an hour.
+          headers:
+            Cache-Control: {schema: {type: string, example: "public, max-age=3600"}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StoreList"}
+        "400": {$ref: "#/components/responses/InvalidCell"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+
+  /v1/stores/search:
+    get:
+      tags: [stores]
+      operationId: searchStores
+      summary: Search stores by postcode, name or town
+      description: |
+        A full UK postcode (`CB1 2AB`, `cb12ab`) is looked up with postcodes.io and gives
+        the nearest stores within 10 km. Anything else, including a partial postcode
+        (`CB1`), matches store names, towns and postcodes. At most 20 results. Results
+        are cached privately only, because the URL can hold a postcode.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 2 to 60 characters, with at least one letter or digit.
+          schema: {type: string, minLength: 2, maxLength: 60, example: aldi cambridge}
+      responses:
+        "200":
+          description: Matching stores, best first.
+          headers:
+            Cache-Control: {schema: {type: string, example: "private, max-age=3600"}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StoreList"}
+        "400": {$ref: "#/components/responses/InvalidQuery"}
+        "404":
+          description: The postcode doesn't exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: postcode_not_found, message: "We couldn't find that postcode."}}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503":
+          description: The postcode lookup service is unavailable. Searching by town or name still works.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: lookup_unavailable, message: "Postcode search is unavailable. Try a town or store name."}}
+
+  /v1/stores/{id}:
+    get:
+      tags: [stores]
+      operationId: getStore
+      summary: One store
+      parameters:
+        - $ref: "#/components/parameters/StoreID"
+      responses:
+        "200":
+          description: The store. Cached publicly for an hour.
+          headers:
+            Cache-Control: {schema: {type: string, example: "public, max-age=3600"}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StoreResponse"}
+        "400": {$ref: "#/components/responses/InvalidID"}
+        "404": {$ref: "#/components/responses/StoreNotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+
+  /v1/layouts/{storeId}:
+    get:
+      tags: [layouts]
+      operationId: getLayout
+      summary: A store's category walking order
+      description: |
+        The most specific layout for the store: its own, else its chain and format's
+        (`aldi/supermarket`), else its chain's, else the national default. Send the last
+        `ETag` in `If-None-Match` to get `304` when nothing changed.
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema: {$ref: "#/components/schemas/StoreID"}
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: {type: string, example: '"national:gb:1:c54460a0749b"'}
+      responses:
+        "200":
+          description: The layout. Cached publicly for a day.
+          headers:
+            ETag: {schema: {type: string, example: '"national:gb:1:c54460a0749b"'}}
+            Cache-Control: {schema: {type: string, example: "public, max-age=86400"}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Layout"}
+        "304":
+          description: Unchanged since the ETag sent in If-None-Match. No body.
+          headers:
+            ETag: {schema: {type: string}}
+        "400": {$ref: "#/components/responses/InvalidID"}
+        "404": {$ref: "#/components/responses/StoreNotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+
+  /healthz:
+    get:
+      tags: [health]
+      operationId: healthz
+      summary: Liveness
+      description: Always 200 while the process runs. Not rate limited.
+      responses:
+        "200":
+          description: Running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                additionalProperties: false
+                properties:
+                  status: {type: string, enum: [ok]}
+                  version: {type: string, example: a98aa86}
+
+  /readyz:
+    get:
+      tags: [health]
+      operationId: readyz
+      summary: Readiness
+      description: 200 when the database answers within 2 seconds.
+      responses:
+        "200":
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: {type: string, enum: [ok]}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503":
+          description: The database is unreachable.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: not_ready, message: "The database is unreachable."}}
+
+components:
+  parameters:
+    StoreID:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/StoreID"}
+
+  schemas:
+    StoreID:
+      type: string
+      pattern: "^st_[a-z2-7]{12}$"
+      description: Stable across imports; derived from the store's OpenStreetMap id.
+      example: st_4zfmrozpg5st
+
+    ChainID:
+      type: string
+      enum: [tesco, sainsburys, asda, morrisons, aldi, lidl, co_op, waitrose, m_and_s, iceland]
+
+    CategoryID:
+      type: string
+      enum: [produce, bakery, meat_fish, deli, chilled_dairy, ready_meals, free_from, cupboard,
+             world_foods, breakfast, snacks, drinks, alcohol, frozen, household, health_beauty, baby, pet]
+
+    Store:
+      type: object
+      required: [id, chain, chain_name, format, name, locality, postcode, lat, lng]
+      additionalProperties: false
+      properties:
+        id: {$ref: "#/components/schemas/StoreID"}
+        chain: {$ref: "#/components/schemas/ChainID"}
+        chain_name: {type: string, example: Waitrose}
+        format:
+          type: string
+          description: |
+            Store format within the chain: superstore, extra, express, supermarket, local,
+            on_the_move, daily, convenience, little, simply_food, foodhall, frozen or
+            food_warehouse.
+          example: supermarket
+        name: {type: string, example: Waitrose}
+        locality: {type: string, nullable: true, example: Cambridge}
+        postcode: {type: string, nullable: true, example: CB2 9FT}
+        lat: {type: number, format: double, minimum: -90, maximum: 90, example: 52.1715638}
+        lng: {type: number, format: double, minimum: -180, maximum: 180, example: 0.1109677}
+
+    Attribution:
+      type: string
+      enum: ["© OpenStreetMap contributors, ODbL 1.0"]
+
+    StoreList:
+      type: object
+      required: [stores, attribution]
+      additionalProperties: false
+      properties:
+        stores:
+          type: array
+          items: {$ref: "#/components/schemas/Store"}
+        attribution: {$ref: "#/components/schemas/Attribution"}
+
+    StoreResponse:
+      type: object
+      required: [store, attribution]
+      additionalProperties: false
+      properties:
+        store: {$ref: "#/components/schemas/Store"}
+        attribution: {$ref: "#/components/schemas/Attribution"}
+
+    Layout:
+      type: object
+      required: [store_id, scope, scope_id, ordering, confidence, sample_size, version]
+      additionalProperties: false
+      properties:
+        store_id: {$ref: "#/components/schemas/StoreID"}
+        scope:
+          type: string
+          enum: [store, chain_format, chain, national]
+          description: Where the layout came from; more specific scopes win.
+        scope_id:
+          type: string
+          description: The store id, `chain/format`, the chain id, or `gb`.
+          example: gb
+        ordering:
+          type: array
+          description: Category ids in walking order.
+          items: {$ref: "#/components/schemas/CategoryID"}
+        confidence:
+          type: number
+          format: float
+          nullable: true
+          description: 0 to 1 for learned layouts; null for defaults.
+        sample_size: {type: integer, minimum: 0}
+        version: {type: integer, minimum: 1}
+
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              description: Stable, for code to switch on.
+              enum: [invalid_cell, invalid_id, invalid_query, store_not_found, postcode_not_found,
+                     lookup_unavailable, rate_limited, not_found, method_not_allowed, not_ready, internal_error]
+            message:
+              type: string
+              description: A sentence for people. May change.
+
+  responses:
+    InvalidCell:
+      description: The cell isn't a 5-character geohash.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: invalid_cell, message: "cell must be a 5-character geohash."}}
+    InvalidQuery:
+      description: The query is too short, too long or has no letters or digits.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: invalid_query, message: "Search for 2 to 60 characters."}}
+    InvalidID:
+      description: The id isn't a store id.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: invalid_id, message: "That isn't a store id."}}
+    StoreNotFound:
+      description: No active store has that id. Closed stores return this too.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: store_not_found, message: "No store has that id."}}
+    RateLimited:
+      description: Too many requests from this IP.
+      headers:
+        Retry-After: {schema: {type: integer, example: 1}}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: rate_limited, message: "Too many requests. Try again in a moment."}}
+    InternalError:
+      description: Something went wrong on the server. The cause is logged, never returned.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: internal_error, message: "Something went wrong."}}

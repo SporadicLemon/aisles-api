@@ -1,0 +1,67 @@
+# Aisles API requests for GoLand's HTTP client.
+# Pick an environment (local, staging, production) in the selector at the top of the editor;
+# hosts are in http-client.env.json. Run "Stores near Cambridge" first: it saves a store id
+# that the later requests use. The full description is openapi.yaml (open it in GoLand for
+# a Swagger UI preview).
+
+### Liveness
+GET {{host}}/healthz
+
+### Readiness (pings the database)
+GET {{host}}/readyz
+
+### Stores near Cambridge (geohash cell u120f)
+GET {{host}}/v1/stores?cell=u120f
+
+> {%
+    client.test("200 with attribution", () => {
+        client.assert(response.status === 200, "status " + response.status);
+        client.assert(response.body.attribution.includes("OpenStreetMap"), "no attribution");
+    });
+    client.global.set("storeId", response.body.stores[0].id);
+%}
+
+### Stores near central London (gcpvj)
+GET {{host}}/v1/stores?cell=gcpvj
+
+### Search by postcode (looked up with postcodes.io; nearest within 10 km)
+GET {{host}}/v1/stores/search?q=CB1%202AB
+
+### Search by chain and town
+GET {{host}}/v1/stores/search?q=waitrose%20cambridge
+
+### Search by partial postcode (text match, not a lookup)
+GET {{host}}/v1/stores/search?q=CB1
+
+### One store (uses the id saved above)
+GET {{host}}/v1/stores/{{storeId}}
+
+### The store's walking order
+GET {{host}}/v1/layouts/{{storeId}}
+
+> {%
+    client.global.set("etag", response.headers.valueOf("ETag"));
+%}
+
+### The same layout again with its ETag: expect 304 and no body
+GET {{host}}/v1/layouts/{{storeId}}
+If-None-Match: {{etag}}
+
+> {%
+    client.test("304 Not Modified", () => client.assert(response.status === 304, "status " + response.status));
+%}
+
+### Errors: bad cell (400 invalid_cell)
+GET {{host}}/v1/stores?cell=abc
+
+### Errors: bad store id (400 invalid_id)
+GET {{host}}/v1/stores/not-a-store
+
+### Errors: unknown store (404 store_not_found)
+GET {{host}}/v1/stores/st_zzzzzzzzzzzz
+
+### Errors: unknown postcode (404 postcode_not_found)
+GET {{host}}/v1/stores/search?q=ZZ9%209ZZ
+
+### Errors: unknown route (404 not_found)
+GET {{host}}/v1/nothing-here

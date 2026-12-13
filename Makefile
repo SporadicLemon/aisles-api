@@ -69,6 +69,11 @@ import: ## Import UK stores from OpenStreetMap into DATABASE_URL (takes a few mi
 sqlc-diff: ## Fail if the generated SQL code is stale
 	go tool sqlc diff
 
+.PHONY: swagger
+swagger: ## Swagger UI for api/openapi.yaml on http://localhost:8081 (run the API with CORS_ALLOW_ORIGIN=http://localhost:8081)
+	@echo "Swagger UI: http://localhost:8081  (the API needs CORS_ALLOW_ORIGIN=http://localhost:8081 make run)"
+	docker run --rm -p 127.0.0.1:8081:8080 -e SWAGGER_JSON=/spec/openapi.yaml -v "$(CURDIR)/api:/spec:ro" swaggerapi/swagger-ui
+
 .PHONY: check
 check: tidy sqlc-diff lint test vuln ## Run everything CI runs
 

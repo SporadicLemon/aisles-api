@@ -63,6 +63,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 			Layouts:          layouts.NewService(pool, storeService),
 			Limiter:          middleware.NewIPLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, time.Now),
 			TrustedProxyHops: cfg.TrustedProxyHops,
+			CORSAllowOrigin:  cfg.CORSAllowOrigin,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

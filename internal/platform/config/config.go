@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -19,6 +20,9 @@ type Config struct {
 	PostcodesBaseURL string
 	OverpassURL      string
 	LogLevel         slog.Level
+	// CORSAllowOrigin is one exact origin allowed to read responses in a browser (local
+	// Swagger UI). Empty, the default, sends no CORS headers.
+	CORSAllowOrigin string
 }
 
 // Load builds a Config from getenv (usually os.Getenv), applying defaults and checking
@@ -66,6 +70,15 @@ func Load(getenv func(string) string) (Config, error) {
 	if v := getenv("LOG_LEVEL"); v != "" {
 		if err := cfg.LogLevel.UnmarshalText([]byte(v)); err != nil {
 			errs = append(errs, fmt.Errorf("LOG_LEVEL must be debug, info, warn or error, got %q", v))
+		}
+	}
+
+	if v := strings.TrimSpace(getenv("CORS_ALLOW_ORIGIN")); v != "" {
+		if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" || u.Path != "" || u.RawQuery != "" || strings.ContainsAny(v, ", ") {
+			errs = append(errs, fmt.Errorf("CORS_ALLOW_ORIGIN must be one origin such as http://localhost:8081, got %q", v))
+		} else {
+			cfg.CORSAllowOrigin = v
 		}
 	}
 

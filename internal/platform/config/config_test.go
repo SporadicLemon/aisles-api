@@ -57,3 +57,17 @@ func TestLoadDefaultsAndValidation(t *testing.T) {
 		t.Fatalf("overrides not applied: %+v", cfg)
 	}
 }
+
+func TestLoadCORSAllowOrigin(t *testing.T) {
+	t.Parallel()
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": "x", "CORS_ALLOW_ORIGIN": "http://localhost:8081"}))
+	if err != nil || cfg.CORSAllowOrigin != "http://localhost:8081" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+	for _, bad := range []string{"*", "localhost:8081", "http://localhost:8081/", "http://a.example, http://b.example"} {
+		_, err := Load(env(map[string]string{"DATABASE_URL": "x", "CORS_ALLOW_ORIGIN": bad}))
+		if err == nil || !strings.Contains(err.Error(), "CORS_ALLOW_ORIGIN") {
+			t.Errorf("CORS_ALLOW_ORIGIN=%q: err = %v", bad, err)
+		}
+	}
+}
