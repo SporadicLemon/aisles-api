@@ -1,22 +1,74 @@
-# IDE / OS
-.idea/
-.vscode/
-*.iml
-.DS_Store
-
-# Build & test output
+# --- Go build output ---
 /bin/
 /dist/
+/build/
 *.exe
+*.exe~
+*.dll
+*.so
+*.dylib
 *.test
 *.out
-coverage.*
 
-# Env & secrets
+# --- Test, coverage & profiling ---
+coverage.*
+*.cover
+*.coverprofile
+*.prof
+*.pprof
+cpu.out
+mem.out
+trace.out
+
+# --- Debugger (Delve / GoLand) ---
+__debug_bin*
+debug.test
+
+# --- Go workspace (local-only) ---
+go.work
+go.work.sum
+
+# --- Dependencies (we use modules, not vendoring) ---
+/vendor/
+
+# --- Live reload (air) & scratch ---
+/tmp/
+.air.toml.local
+*.log
+
+# --- Env & secrets ---
 .env
 .env.*
 !.env.example
+.envrc
+.direnv/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials*.json
+service-account*.json
 
-# Go workspace
-go.work
-go.work.sum
+# --- Local Docker overrides ---
+docker-compose.override.yml
+compose.override.yml
+
+# --- IDEs & editors ---
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+*~
+.fleet/
+.zed/
+
+# --- OS ---
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
