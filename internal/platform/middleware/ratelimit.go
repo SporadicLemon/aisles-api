@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -72,7 +73,7 @@ func (l *IPLimiter) Len() int {
 func RateLimit(l *IPLimiter, trustedHops int) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !l.Allow(ClientIP(r, trustedHops)) {
+			if !l.Allow(limitKey(ClientIP(r, trustedHops))) {
 				w.Header().Set("Retry-After", "1")
 				httpjson.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a moment.")
 				return
@@ -80,4 +81,18 @@ func RateLimit(l *IPLimiter, trustedHops int) Middleware {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// limitKey groups IPv6 addresses by their /64, the block one subscriber is usually given,
+// so rotating addresses inside it does not reset the limit. IPv4 addresses are used as is.
+func limitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !addr.Is6() {
+		return ip
+	}
+	prefix, err := addr.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return prefix.String()
 }

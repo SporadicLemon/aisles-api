@@ -213,3 +213,44 @@ func TestRequestIDEchoesValidAndReplacesInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestRateLimitGroupsIPv6ByPrefix(t *testing.T) {
+	t.Parallel()
+	l := middleware.NewIPLimiter(1, 1, time.Now)
+	h := middleware.RateLimit(l, 0)(ok)
+	codes := make([]int, 0, 2)
+	for _, addr := range []string{"[2001:db8:1:2::1]:1", "[2001:db8:1:2:ffff::9]:1"} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		r.RemoteAddr = addr
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		codes = append(codes, rec.Code)
+	}
+	if codes[1] != http.StatusTooManyRequests {
+		t.Fatalf("second address in the same /64 got %d, want 429", codes[1])
+	}
+	if l.Len() != 1 {
+		t.Fatalf("Len = %d, want 1 bucket for one /64", l.Len())
+	}
+}
+
+func TestRecoverAfterWriteDoesNotAppendError(t *testing.T) {
+	t.Parallel()
+	h := middleware.Recover(slog.New(slog.DiscardHandler))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		panic("boom")
+	}))
+	rec := httptest.NewRecorder()
+	defer func() {
+		// net/http drops the connection on ErrAbortHandler, so the client sees a broken
+		// response rather than a 200 with an error stuck on the end.
+		if v := recover(); v != http.ErrAbortHandler { //nolint:errorlint // sentinel compared as net/http does
+			t.Errorf("panic = %v, want http.ErrAbortHandler", v)
+		}
+		if strings.Contains(rec.Body.String(), "internal_error") {
+			t.Errorf("error appended to a response already started: %q", rec.Body.String())
+		}
+	}()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+}

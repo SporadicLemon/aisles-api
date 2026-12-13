@@ -17,7 +17,7 @@ func ClientIP(r *http.Request, trustedHops int) string {
 			entries := strings.Split(strings.Join(xff, ","), ",")
 			if i := len(entries) - trustedHops; i >= 0 {
 				if addr, err := netip.ParseAddr(strings.TrimSpace(entries[i])); err == nil {
-					return addr.Unmap().String()
+					return addr.Unmap().WithZone("").String()
 				}
 			}
 		}
