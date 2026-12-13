@@ -1,0 +1,175 @@
+{
+ "version": 0.6,
+ "generator": "Overpass API (sample cut from a real response, with edits noted in parse_test.go)",
+ "osm3s": {
+  "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+ },
+ "elements": [
+  {
+   "type": "node",
+   "id": 21591550,
+   "lat": 52.2202656,
+   "lon": 0.1114779,
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "CB4 3HL",
+    "brand": "Co-op Food",
+    "brand:wikidata": "Q3277439",
+    "name": "Co-op Food",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "type": "node",
+   "id": 428843044,
+   "lat": 52.1835405,
+   "lon": 0.2214885,
+   "tags": {
+    "addr:city": "Fulbourn",
+    "brand": "Co-op Food",
+    "brand:wikidata": "Q3277439",
+    "name": "Co-op Food",
+    "shop": "convenience"
+   }
+  },
+  {
+   "type": "node",
+   "id": 1108365208,
+   "lat": 52.2065848,
+   "lon": 0.1297662,
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "CB1 1EW",
+    "brand": "Little Waitrose",
+    "brand:wikidata": "Q771734",
+    "name": "Little Waitrose",
+    "shop": "convenience"
+   }
+  },
+  {
+   "type": "node",
+   "id": 4574586683,
+   "lat": 52.1944602,
+   "lon": 0.1375222,
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "CB1 2JW",
+    "brand": "M&S Simply Food",
+    "brand:wikidata": "Q714491",
+    "name": "M&S Simply Food",
+    "shop": "convenience"
+   }
+  },
+  {
+   "type": "node",
+   "id": 7163063533,
+   "lat": 52.1748892,
+   "lon": 0.140087,
+   "tags": {
+    "brand": "Marks & Spencer",
+    "brand:wikidata": "Q714491",
+    "name": "M&S Simply Food",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "type": "node",
+   "id": 21591552,
+   "lat": 52.2194457,
+   "lon": 0.1107075,
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "cb1 2ab",
+    "brand": "Aldi",
+    "brand:wikidata": "Q41171672",
+    "name": "Aldi",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "type": "node",
+   "id": 21591553,
+   "lat": 52.2197678,
+   "lon": 0.110804,
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "CB4",
+    "brand": "Iceland",
+    "brand:wikidata": "Q721810",
+    "name": "Iceland",
+    "shop": "frozen_food"
+   }
+  },
+  {
+   "type": "way",
+   "id": 3753306,
+   "center": {
+    "lat": 52.1867979,
+    "lon": 0.1880028
+   },
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "CB1 9BF",
+    "brand": "Tesco",
+    "brand:wikidata": "Q487494",
+    "name": "Tesco",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "type": "way",
+   "id": 184443408,
+   "center": {
+    "lat": 52.1715638,
+    "lon": 0.1109677
+   },
+   "tags": {
+    "addr:city": "Cambridge",
+    "addr:postcode": "CB2 9FT",
+    "brand": "Waitrose",
+    "brand:wikidata": "Q771734",
+    "name": "Waitrose",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 6438104,
+   "center": {
+    "lat": 51.461915,
+    "lon": -0.0849808
+   },
+   "tags": {
+    "addr:city": "London",
+    "addr:postcode": "SE22 8BB",
+    "brand": "Sainsbury's",
+    "brand:wikidata": "Q152096",
+    "name": "Sainsbury's",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "type": "node",
+   "id": 900000001,
+   "lat": 52.2,
+   "lon": 0.12,
+   "tags": {
+    "brand": "Spar",
+    "brand:wikidata": "Q610492",
+    "shop": "convenience",
+    "name": "Spar",
+    "addr:postcode": "CB1 1AA"
+   }
+  },
+  {
+   "type": "way",
+   "id": 900000002,
+   "tags": {
+    "brand": "Lidl",
+    "brand:wikidata": "Q151954",
+    "shop": "supermarket",
+    "name": "Lidl"
+   }
+  }
+ ]
+}

@@ -27,6 +27,9 @@ linters:
   settings:
     misspell:
       locale: UK
+      # Overpass (OpenStreetMap) names the field "center"; it is not our spelling.
+      ignore-rules:
+        - center
     nolintlint:
       require-explanation: true
       require-specific: true

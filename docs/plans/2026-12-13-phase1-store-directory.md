@@ -409,6 +409,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, f fetcher, now func() time.Tim
 ```
 
 - `Classify`:
+  - **Ruling (Task 7):** classify on `brand + " " + name`, not `brand` alone; real data has `brand=Marks & Spencer, shop=supermarket, name=M&S Simply Food`.
+  - **Ruling (Task 7):** `Parse` rejects a response whose `remark` reports an error (Overpass answers 200 with partial results on timeout).
   - name = `name`, falling back to `brand`, then the chain name;
   - locality = the first of `addr:city`, `addr:town`, `addr:suburb`, `addr:place`;
   - postcode = `postcodes.Normalise(addr:postcode)` when valid, otherwise nil.
@@ -507,6 +509,91 @@ The response lists Cambridge stores with the attribution.
 
 ---
 
+### Task 8a: Sentry error monitoring, tracing and import cron
+
+Added at your request after Task 8, so it ships with the first deploy (Task 9). The Sentry project already exists: org `the-cheapest-pint`, project `aisles-api` (platform `go-http`, team `backend`). Its DSN is **not** committed, because the repo is public. Read it with `sentry dsn list the-cheapest-pint/aisles-api` (the Sentry CLI is installed and logged in on this machine).
+
+**Files:**
+- Create: `internal/platform/observability/sentry.go`, `internal/platform/observability/sentry_test.go`
+- Modify: `internal/platform/config/config.go` (+ its test), `cmd/aisles-api/main.go`, `cmd/aisles-admin/main.go`, `internal/server/router.go`, `internal/stores/handler.go`, `internal/layouts/handler.go`, `.github/workflows/deploy-environment.yml`, `README.md`
+
+**Dependencies:** `go get github.com/getsentry/sentry-go@v0.50.1 github.com/getsentry/sentry-go/http@v0.50.1 github.com/getsentry/sentry-go/slog@v0.50.1` (latest on 2026-12-13; check `proxy.golang.org` for newer).
+
+**Config** (`config.Load`):
+
+| Variable | Default | Notes |
+| :--- | :--- | :--- |
+| `SENTRY_DSN` | empty | Empty disables Sentry entirely (tests, CI, local by default). |
+| `SENTRY_ENVIRONMENT` | `development` | `staging` / `production` on Cloud Run. |
+| `SENTRY_TRACES_SAMPLE_RATE` | `1.0` when the environment is `development`, otherwise `0.1` | Must be 0–1; error names the variable, like the others. |
+
+**Interfaces:**
+
+```go
+package observability
+// Init starts the SDK when cfg.SentryDSN is set. Release is "aisles-api@<version>".
+// The returned func flushes (2 s); call it on shutdown. With no DSN it is a no-op.
+func Init(cfg config.Config, version string) (flush func(), err error)
+// Middleware is sentryhttp.New(Options{Repanic: true}).Handle. Identity when Sentry is off.
+func Middleware() middleware.Middleware
+// CaptureError reports err on the request's hub (falling back to the current hub).
+func CaptureError(ctx context.Context, err error)
+// LogHandler returns a slog.Handler that sends Warn and Error records to Sentry Logs,
+// or nil when Sentry is off. main.go joins it to the JSON handler with slog.NewMultiHandler.
+func LogHandler(ctx context.Context) slog.Handler
+```
+
+- `sentry.ClientOptions`:
+  - `SendDefaultPII: false`;
+  - `EnableTracing: true` and `TracesSampleRate` from the config;
+  - `AttachStacktrace: true`;
+  - `EnableLogs: true`.
+- **Privacy (Global Constraints):** `BeforeSend` **and** `BeforeSendTransaction` both run one scrub:
+  - remove `Request.QueryString`, `Request.Data` and `Request.Cookies`;
+  - remove every header except `User-Agent` and `X-Request-Id`;
+  - for `/v1/stores` paths, also strip the query from `Request.URL`.
+  
+  `BeforeSend` also drops events whose exception is `http.ErrAbortHandler`.
+- **Middleware order** in `NewRouter`: `RequestID`, `Logging`, `Recover`, **`observability.Middleware()`**, `SecurityHeaders`, `LimitBody`, `RateLimit`. The Sentry handler sits inside `Recover`: it records the panic and re-panics, then `Recover` writes the JSON 500. Set the scope tag `request_id` from `RequestIDFrom`.
+- **500s:** in `stores` and `layouts`, next to the existing `ErrorContext` call, call `observability.CaptureError(r.Context(), err)`. A log line alone is not an issue in Sentry.
+- **Import cron (`aisles-admin import-stores`):**
+  - Init with the same config.
+  - Wrap `Run` in a Sentry Crons check-in with slug `store-import` (`in_progress`, then `ok` or `error`), schedule `0 3 * * 0` Europe/London, `CheckInMargin` 60 min, `MaxRuntime` 30 min.
+  - Report `Run` errors with `CaptureError`.
+  - Flush before exit.
+- **Deploy:**
+  - Add the GitHub **variable** `SENTRY_DSN` to both environments. It is the same DSN for both, and the Sentry `environment` separates them.
+  - Extend `--set-env-vars` in `deploy-environment.yml` with `SENTRY_DSN=${{ vars.SENTRY_DSN }},SENTRY_ENVIRONMENT=${{ inputs.environment }}`, for both the service and the import job.
+  - Add `SENTRY_DSN` to the "Check the environment is configured" step.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `TestLoadSentryDefaults` / `TestLoadSentryRejectsBadRate`.
+  - `TestScrubRemovesQueryHeadersAndBody`: an event for `/v1/stores?postcode=CB1+2AB` keeps no postcode anywhere.
+  - `TestInitWithoutDSNIsNoop`.
+  - `TestPanicIsCapturedAndStillJSON500`: use `sentry.Init` with a fake `Transport`, a panicking route and the real chain → one event, and the client still gets the JSON 500.
+  - `TestHandlerErrorIsCaptured`: a 500 from `stores` → one event.
+- [ ] **Step 2: Run** `go test ./...`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify against real Sentry.**
+  1. Run `make check`. Expected: PASS.
+  2. Run the API with `SENTRY_DSN=$(sentry dsn list the-cheapest-pint/aisles-api --json | jq -r '.data[0].dsn')`.
+  3. Add a **temporary** route `GET /sentry-test-error` that returns `errors.New("Sentry test error <unix time>")` through `CaptureError` and a 500. Call it, then call `/healthz` so a trace is sent.
+  4. Check it arrived:
+
+  ```bash
+  sentry issue list the-cheapest-pint/aisles-api --query "Sentry test error" --period 1h
+  ```
+
+  ```bash
+  sentry issue view <SHORT-ID> --json --fields shortId,title,permalink
+  ```
+
+  Show the user the title, message and link. Confirm the stack trace shows source lines, and that the event has no query string and no headers beyond the two allowed.
+  5. Resolve the test issue, then **remove the temporary route**.
+- [ ] **Step 5: Commit** `feat(observability): Sentry errors, tracing, logs and import cron`.
+
+---
+
 ### Task 9: Deploy to staging and production (Neon + Cloud Run)
 
 Design §10. Steps marked **(you)** need your accounts; Claude cannot create accounts, enter
@@ -530,6 +617,7 @@ GitHub configuration:
 | `CLOUD_RUN_SERVICE` | variable | both environments | `aisles-api-staging` / `aisles-api` |
 | `CLOUD_RUN_IMPORT_JOB` | variable | both environments | `aisles-import-staging` / `aisles-import` |
 | `DB_SECRET_NAME` | variable | both environments | `aisles-database-url-staging` / `aisles-database-url-production` |
+| `SENTRY_DSN` | variable | both environments | from `sentry dsn list the-cheapest-pint/aisles-api` (Task 8a) |
 | `GCP_PROJECT_ID` | variable | repository | your project id |
 | `GCP_WIF_PROVIDER` | variable | repository | `projects/<number>/locations/global/workloadIdentityPools/github/providers/aisles-api` |
 | `GCP_DEPLOY_SA` | variable | repository | `aisles-deployer@<project>.iam.gserviceaccount.com` |

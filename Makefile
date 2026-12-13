@@ -58,8 +58,11 @@ db-down: ## Stop the local Postgres
 
 .PHONY: migrate
 migrate: ## Apply migrations to DATABASE_URL
-	@if [ -d cmd/aisles-admin ]; then go run ./cmd/aisles-admin migrate; \
-	else echo "cmd/aisles-admin arrives in Task 7; nothing to run yet"; fi
+	go run ./cmd/aisles-admin migrate
+
+.PHONY: import
+import: ## Import UK stores from OpenStreetMap into DATABASE_URL (takes a few minutes)
+	go run ./cmd/aisles-admin import-stores
 
 .PHONY: check
 check: tidy lint test vuln ## Run everything CI runs
