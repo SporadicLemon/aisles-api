@@ -63,16 +63,17 @@ func NewRouter(d Deps) http.Handler {
 		middleware.Recover(d.Logger),
 		middleware.SecurityHeaders(),
 		middleware.LimitBody(maxBody),
-		exceptHealth(middleware.RateLimit(d.Limiter, d.TrustedProxyHops)),
+		exceptLiveness(middleware.RateLimit(d.Limiter, d.TrustedProxyHops)),
 	)
 }
 
-// exceptHealth skips mw for the health checks, so probes are never rate limited.
-func exceptHealth(mw middleware.Middleware) middleware.Middleware {
+// exceptLiveness skips mw for /healthz, which does no work, so probes are never rate
+// limited. /readyz is limited like everything else because it pings the database.
+func exceptLiveness(mw middleware.Middleware) middleware.Middleware {
 	return func(next http.Handler) http.Handler {
 		limited := mw(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			if r.URL.Path == "/healthz" {
 				next.ServeHTTP(w, r)
 				return
 			}

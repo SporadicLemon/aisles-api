@@ -35,7 +35,7 @@ Every response is JSON. Errors look like `{"error":{"code":"…","message":"…"
 | `GET /v1/stores/{id}` | One store. |
 | `GET /v1/layouts/{storeId}` | The store's category walking order: its own, else its chain and format's, else its chain's, else the national default. Supports `ETag` / `If-None-Match`. |
 | `GET /healthz` | Liveness. |
-| `GET /readyz` | Readiness: 200 when the database answers. |
+| `GET /readyz` | Readiness: 200 when the database answers. Rate limited, unlike `/healthz`. |
 
 Requests are rate limited per IP (`429 rate_limited`, `Retry-After: 1`). Logs never contain
 the query string of `/v1/stores` requests, because it can hold a location.
@@ -59,7 +59,7 @@ the query string of `/v1/stores` requests, because it can hold a location.
 | :--- | :--- |
 | `aisles-api` | The HTTP API. |
 | `aisles-admin migrate` | Applies database migrations. Deploys run it before the new revision starts. |
-| `aisles-admin import-stores` | Imports UK stores from OpenStreetMap. Runs weekly as a Cloud Run job. Stores missing from an import are deactivated only when the import holds at least 80% of the active stores; otherwise the job fails and nothing is deactivated. |
+| `aisles-admin import-stores` | Imports UK stores from OpenStreetMap. Deployed as a Cloud Run job, run by hand until a weekly schedule is added. Stores missing from an import are deactivated only when the import holds at least 80% of the active stores; otherwise the job fails and nothing is deactivated. |
 
 ## Development
 

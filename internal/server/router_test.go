@@ -156,3 +156,15 @@ func TestEndToEnd(t *testing.T) {
 		}
 	}
 }
+
+func TestReadyzIsRateLimited(t *testing.T) {
+	t.Parallel()
+	// /readyz pings the database, so an unlimited loop could keep Neon awake and starve the pool.
+	d := deps()
+	d.Limiter = middleware.NewIPLimiter(1, 1, time.Now)
+	h := server.NewRouter(d)
+	do(t, h, http.MethodGet, "/readyz")
+	if rec := do(t, h, http.MethodGet, "/readyz"); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("second /readyz: %d, want 429", rec.Code)
+	}
+}

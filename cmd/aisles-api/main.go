@@ -88,7 +88,9 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 
 	logger.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	// Cloud Run kills the container 10 s after SIGTERM; finish well inside that so the pool
+	// closes and the shutdown is logged.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
