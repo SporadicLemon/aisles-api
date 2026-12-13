@@ -35,6 +35,8 @@ jobs:
         run: |
           go mod tidy -diff
           go mod verify
+      - name: Generated SQL code is current
+        run: go tool sqlc diff
       - name: Test
         run: go test -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
       - name: Build

@@ -1,42 +1,101 @@
 # aisles-api
 
-HTTP API for Aisles.
+The Aisles API: a directory of UK supermarkets and the order to walk their categories in.
+It complements the [Sortie](https://github.com/SporadicLemon/sortie-mobile) shopping-list app,
+which uses it to sort a list into the order you'll pass things in the shop.
+
+Design: [`docs/design.md`](docs/design.md).
 
 ## Requirements
 
 - Go 1.26+
 - [golangci-lint](https://golangci-lint.run/) v2
-- Docker (optional)
+- Docker (for the local database and the tests, which start PostGIS with testcontainers)
 
 ## Getting started
 
 ```sh
-make run          # starts on :8080 (override with PORT)
-curl localhost:8080/healthz
+cp .env.example .env   # local settings; never commit real values
+make db-up             # PostGIS on localhost:5433
+export $(grep -v '^#' .env | xargs)
+make migrate           # apply the schema and seed the catalogue
+make import            # load UK stores from OpenStreetMap (a few minutes)
+make run               # API on :8080
+curl 'localhost:8080/v1/stores?cell=u120f'
 ```
+
+## API
+
+Every response is JSON. Errors look like `{"error":{"code":"…","message":"…"}}`.
+
+| Endpoint | What it returns |
+| :--- | :--- |
+| `GET /v1/stores?cell=gcpvj` | Active stores in a 5-character geohash cell and its 8 neighbours, nearest the cell's centre first, at most 200. The phone sends the cell, never its position. |
+| `GET /v1/stores/search?q=…` | Up to 20 stores. A full UK postcode gives the nearest stores within 10 km; other text matches store names, towns and postcodes. |
+| `GET /v1/stores/{id}` | One store. |
+| `GET /v1/layouts/{storeId}` | The store's category walking order: its own, else its chain and format's, else its chain's, else the national default. Supports `ETag` / `If-None-Match`. |
+| `GET /healthz` | Liveness. |
+| `GET /readyz` | Readiness: 200 when the database answers. |
+
+Requests are rate limited per IP (`429 rate_limited`, `Retry-After: 1`). Logs never contain
+the query string of `/v1/stores` requests, because it can hold a location.
+
+## Configuration
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | (required) | Postgres connection string. |
+| `PORT` | `8080` | HTTP listen port. |
+| `TRUSTED_PROXY_HOPS` | `1` | Proxies in front of the API that append to `X-Forwarded-For` (Cloud Run: 1). 0 uses the connection's address. |
+| `RATE_LIMIT_RPS` | `10` | Requests a second per IP (IPv6 per /64). |
+| `RATE_LIMIT_BURST` | `30` | Burst per IP. |
+| `POSTCODES_BASE_URL` | `https://api.postcodes.io` | Postcode lookups. |
+| `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | OpenStreetMap store import. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+
+## Commands
+
+| Command | What it does |
+| :--- | :--- |
+| `aisles-api` | The HTTP API. |
+| `aisles-admin migrate` | Applies database migrations. Deploys run it before the new revision starts. |
+| `aisles-admin import-stores` | Imports UK stores from OpenStreetMap. Runs weekly as a Cloud Run job. Stores missing from an import are deactivated only when the import holds at least 80% of the active stores; otherwise the job fails and nothing is deactivated. |
 
 ## Development
 
-| Command       | What it does                                   |
-|---------------|------------------------------------------------|
-| `make build`  | Build `bin/aisles-api`                         |
-| `make test`   | Run tests with the race detector               |
-| `make cover`  | Tests plus coverage summary                    |
-| `make lint`   | Run golangci-lint                              |
-| `make fmt`    | Format code (gofumpt + goimports)              |
-| `make vuln`   | Scan dependencies with govulncheck             |
-| `make check`  | Everything CI runs                             |
-| `make docker` | Build the container image                      |
+| Command | What it does |
+| :--- | :--- |
+| `make build` | Build `bin/aisles-api` and `bin/aisles-admin` |
+| `make test` | Tests with the race detector (needs Docker) |
+| `make cover` | Tests plus a coverage summary |
+| `make lint` / `make fmt` | golangci-lint / gofumpt and goimports |
+| `make generate` | Regenerate the typed SQL code (`sqlc`) after changing `internal/platform/db/queries` |
+| `make db-up` / `make db-down` | Start or stop the local PostGIS |
+| `make migrate` / `make import` | Run the admin commands against `DATABASE_URL` |
+| `make vuln` | govulncheck |
+| `make check` | Everything CI runs |
+| `make docker` | Build the container image (both binaries) |
 
 ## Layout
 
 ```
-cmd/aisles-api/   entrypoint
-internal/         application code (not importable by other modules)
+cmd/aisles-api/        the API
+cmd/aisles-admin/      migrations and the store import
+internal/catalog/      shared category and chain ids (same as Sortie's)
+internal/stores/       store directory: by cell, by id, search
+internal/layouts/      walking order per store, with fallback
+internal/postcodes/    postcodes.io client
+internal/importer/     OpenStreetMap (Overpass) import
+internal/platform/     config, database and migrations, HTTP middleware
+internal/server/       routing
 ```
 
-## Configuration
+## OpenStreetMap data and the ODbL
 
-| Variable | Default | Description      |
-|----------|---------|------------------|
-| `PORT`   | `8080`  | HTTP listen port |
+Store names and locations come from [OpenStreetMap](https://www.openstreetmap.org/copyright),
+© OpenStreetMap contributors, available under the
+[Open Database Licence (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Every API response that contains store data carries
+`"attribution": "© OpenStreetMap contributors, ODbL 1.0"`, and apps that show the data must
+display it. The store table is a derived database: if it is ever published or shared, it
+must be shared under the ODbL too. Walking-order layouts are not derived from OpenStreetMap.

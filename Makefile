@@ -11,8 +11,9 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: build
-build: ## Build the binary into ./bin
+build: ## Build both binaries into ./bin
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/$(BINARY)
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/aisles-admin ./cmd/aisles-admin
 
 .PHONY: run
 run: ## Run the API locally
@@ -64,8 +65,12 @@ migrate: ## Apply migrations to DATABASE_URL
 import: ## Import UK stores from OpenStreetMap into DATABASE_URL (takes a few minutes)
 	go run ./cmd/aisles-admin import-stores
 
+.PHONY: sqlc-diff
+sqlc-diff: ## Fail if the generated SQL code is stale
+	go tool sqlc diff
+
 .PHONY: check
-check: tidy lint test vuln ## Run everything CI runs
+check: tidy sqlc-diff lint test vuln ## Run everything CI runs
 
 .PHONY: docker
 docker: ## Build the Docker image
