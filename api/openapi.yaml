@@ -43,9 +43,9 @@ paths:
           schema: {type: string, pattern: "^[0-9b-hjkmnp-z]{5}$", example: u120f}
       responses:
         "200":
-          description: Stores, nearest first. Cached publicly for an hour.
+          description: Stores, nearest first. Cached privately for an hour (the URL holds a location).
           headers:
-            Cache-Control: {schema: {type: string, example: "public, max-age=3600"}}
+            Cache-Control: {schema: {type: string, example: "private, max-age=3600"}}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StoreList"}

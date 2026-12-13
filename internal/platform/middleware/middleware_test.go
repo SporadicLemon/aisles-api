@@ -106,7 +106,7 @@ func TestIPLimiterForgetsIdleIPs(t *testing.T) {
 func TestRateLimitResponds429(t *testing.T) {
 	t.Parallel()
 	l := middleware.NewIPLimiter(1, 1, time.Now)
-	h := middleware.RateLimit(l, 1)(ok)
+	h := middleware.RateLimit(l, 1, slog.New(slog.DiscardHandler))(ok)
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	r.RemoteAddr = "9.9.9.9:1"
 	h.ServeHTTP(httptest.NewRecorder(), r)
@@ -217,7 +217,7 @@ func TestRequestIDEchoesValidAndReplacesInvalid(t *testing.T) {
 func TestRateLimitGroupsIPv6ByPrefix(t *testing.T) {
 	t.Parallel()
 	l := middleware.NewIPLimiter(1, 1, time.Now)
-	h := middleware.RateLimit(l, 0)(ok)
+	h := middleware.RateLimit(l, 0, slog.New(slog.DiscardHandler))(ok)
 	codes := make([]int, 0, 2)
 	for _, addr := range []string{"[2001:db8:1:2::1]:1", "[2001:db8:1:2:ffff::9]:1"} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
@@ -253,4 +253,33 @@ func TestRecoverAfterWriteDoesNotAppendError(t *testing.T) {
 		}
 	}()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+}
+
+func TestLoggingNeverLogsQueryStrings(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	h := middleware.Logging(slog.New(slog.NewJSONHandler(&buf, nil)))(ok)
+	for _, target := range []string{"//v1/stores?cell=u120f", "/v1//stores/search?q=SW1A1AA", "/elsewhere?postcode=EC1A1BB"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
+	}
+	for _, secret := range []string{"u120f", "SW1A", "EC1A"} {
+		if strings.Contains(buf.String(), secret) {
+			t.Errorf("log contains %s: %s", secret, buf.String())
+		}
+	}
+}
+
+func TestRateLimitLogsItsKeyOnlyAtDebug(t *testing.T) {
+	t.Parallel()
+	for level, wantIP := range map[slog.Level]bool{slog.LevelDebug: true, slog.LevelInfo: false} {
+		var buf bytes.Buffer
+		log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level}))
+		h := middleware.RateLimit(middleware.NewIPLimiter(10, 10, time.Now), 1, log)(ok)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stores/st_abcdefghijkl", nil)
+		r.Header.Set("X-Forwarded-For", "1.1.1.1, 203.0.113.7")
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if got := strings.Contains(buf.String(), "203.0.113.7"); got != wantIP {
+			t.Errorf("level %v: key logged = %v, want %v (%s)", level, got, wantIP, buf.String())
+		}
+	}
 }

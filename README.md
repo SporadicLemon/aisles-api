@@ -46,8 +46,9 @@ Every response is JSON. Errors look like `{"error":{"code":"…","message":"…"
 | `GET /healthz` | Liveness. |
 | `GET /readyz` | Readiness: 200 when the database answers. Rate limited, unlike `/healthz`. |
 
-Requests are rate limited per IP (`429 rate_limited`, `Retry-After: 1`). Logs never contain
-the query string of `/v1/stores` requests, because it can hold a location.
+Requests are rate limited per IP (`429 rate_limited`, `Retry-After: 1`). The app never logs query strings,
+because they can hold a location; deployments must also exclude Cloud Run's own request log (see Task 9 of
+`docs/plans/2026-12-13-phase1-store-directory.md`). Responses to location URLs are `Cache-Control: private`.
 
 ## Configuration
 

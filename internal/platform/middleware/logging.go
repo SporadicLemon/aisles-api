@@ -3,7 +3,6 @@ package middleware
 import (
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -29,8 +28,9 @@ func (s *statusRecorder) Write(b []byte) (int, error) {
 
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// Logging logs one line per request. Store lookups carry a location (a geohash cell or a
-// postcode), so for paths under /v1/stores the query string is never logged.
+// Logging logs one line per request. Query strings are never logged: store lookups carry a
+// location (a geohash cell or a postcode), and a malformed path such as //v1/stores?cell=…
+// would otherwise slip past any path-based rule.
 func Logging(l *slog.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -46,9 +46,6 @@ func Logging(l *slog.Logger) Middleware {
 				slog.Int("status", rec.status),
 				slog.Duration("duration", time.Since(start)),
 				slog.String("request_id", RequestIDFrom(r.Context())),
-			}
-			if r.URL.RawQuery != "" && !strings.HasPrefix(r.URL.Path, "/v1/stores") {
-				attrs = append(attrs, slog.String("query", r.URL.RawQuery))
 			}
 			l.LogAttrs(r.Context(), slog.LevelInfo, "request", attrs...)
 		})

@@ -16,12 +16,17 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// maxConns is the pool size per instance. pgx's default is max(4, CPUs), only 4 on a
+// one-CPU Cloud Run instance; design §10 plans for 3 instances × 10 connections.
+const maxConns = 10
+
 // Open connects to Postgres and checks the connection with a ping.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
+	cfg.MaxConns = maxConns
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)

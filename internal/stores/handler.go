@@ -39,7 +39,8 @@ func (h handler) inCell(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	// The URL holds a (coarse) location, so only the phone may cache it.
+	w.Header().Set("Cache-Control", "private, max-age=3600")
 	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found, Attribution: Attribution})
 }
 

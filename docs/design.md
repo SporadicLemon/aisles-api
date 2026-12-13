@@ -272,6 +272,9 @@ arrive with `POST /v1/trips` in Phase 2.
 
 - No exact location reaches the server; only a ~5 km cell or a typed postcode. The postcode
   is passed to postcodes.io without any client identifier and is not stored or logged.
+- Query strings are never logged by the app, and Cloud Run's own request log (which records
+  full URLs and caller IPs) is excluded from Cloud Logging for the project. Responses whose
+  URL holds a location (`/v1/stores?cell=`, `/v1/stores/search`) are `Cache-Control: private`.
 - No accounts and no client identifiers in Phase 1.
 - Trips (Phase 2): opt-in, no item names, rotating hashed device id, deleted after 90 days.
 

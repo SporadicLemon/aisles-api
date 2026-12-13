@@ -63,7 +63,7 @@ func TestStoresInCellJSON(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=3600" {
+	if got := rec.Header().Get("Cache-Control"); got != "private, max-age=3600" {
 		t.Errorf("Cache-Control = %q", got)
 	}
 	golden(t, "stores_in_cell.golden.json", rec.Body.Bytes())

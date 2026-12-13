@@ -474,6 +474,7 @@ func NewRouter(d Deps) http.Handler
 ```
 
 - `NewRouter` wraps the mux in this order: `RequestID`, `Logging`, `Recover`, `SecurityHeaders`, `LimitBody(64<<10)`, `RateLimit`. `/healthz` and `/readyz` are exempt from rate limiting.
+- **Ruling (Task 8 review):** `/readyz` is rate limited too; only `/healthz` is exempt, because `/readyz` pings the database and an unlimited loop could keep Neon awake and starve the pool.
 - `/readyz` pings the pool with a 2 s timeout: 200 `{"status":"ok"}` or 503 `{"error":{"code":"not_ready",…}}`.
 - Unknown routes return the JSON 404 `not_found`; the wrong method returns the JSON 405 `method_not_allowed`. Wrap the mux to rewrite the standard library's plain-text responses.
 - `main.go`:
@@ -651,6 +652,11 @@ gh secret set DATABASE_URL --env production -R SporadicLemon/aisles-api
   - the Workload Identity pool `github` and provider `aisles-api`, with the attribute condition `assertion.repository == 'SporadicLemon/aisles-api'`;
   - the `principalSet` binding that lets the provider act as the deploy account;
   - the Cloud Scheduler triggers for both import jobs, every Sunday at 03:00 (staging) and 04:00 (production) Europe/London.
+  - **the Cloud Run request-log exclusion (required before the first deploy; final review, Critical).** Cloud Run writes its own request log with the full URL (so every cell and postcode) and the caller's IP, outside the app's control. Exclude all of it from the `_Default` sink; the app's own request log (no query string, no IP) remains:
+
+```bash
+gcloud logging sinks update _Default --project "$PROJECT" --add-exclusion=name=no-cloud-run-request-urls,filter='resource.type="cloud_run_revision" AND log_id("run.googleapis.com/requests")'
+```
 - [ ] **Step 4 (you):** Run the `docs/deploy.md` commands, then set the four repository variables:
 
 ```bash
@@ -669,7 +675,8 @@ Expected: the log shows `Kept` of about 13,400. Then do the same for `aisles-imp
 - [ ] **Step 7: Verify each URL:**
   - `/readyz` → 200;
   - `/v1/stores?cell=gcpvj` → London stores, with the attribution.
-- [ ] **Step 8: Confirm `TRUSTED_PROXY_HOPS`.** Call `/v1/stores` on staging with the header `X-Forwarded-For: 203.0.113.9`; the logged client IP must be your real IP. Adjust the value in `deploy.yml` if it isn't, and record it in `docs/deploy.md`.
+  - after a minute, Logs Explorer for the service shows **no** entry containing `gcpvj` (the exclusion works) and the app's `"msg":"request"` line has no query string.
+- [ ] **Step 8: Confirm `TRUSTED_PROXY_HOPS`.** Deploy staging once with `LOG_LEVEL=debug`, call `/v1/stores?cell=gcpvj` with the header `X-Forwarded-For: 203.0.113.9`, and read the `"rate limit key"` debug line: `key` must be your real IP (IPv6: your /64), never `203.0.113.9` and never a Google address. Adjust `TRUSTED_PROXY_HOPS` in `deploy-environment.yml` if it isn't, record the result in `docs/deploy.md`, and set `LOG_LEVEL` back to `info` (the key is an IP, so it is only ever logged at debug).
 - [ ] **Step 9: Commit** `docs(deploy): one-time Google Cloud setup for staging and production`.
 
 ---

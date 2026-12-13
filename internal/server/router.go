@@ -69,7 +69,7 @@ func NewRouter(d Deps) http.Handler {
 		middleware.SecurityHeaders(),
 		middleware.CORS(d.CORSAllowOrigin),
 		middleware.LimitBody(maxBody),
-		exceptLiveness(middleware.RateLimit(d.Limiter, d.TrustedProxyHops)),
+		exceptLiveness(middleware.RateLimit(d.Limiter, d.TrustedProxyHops, d.Logger)),
 	)
 }
 

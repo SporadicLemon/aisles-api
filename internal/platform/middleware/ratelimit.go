@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"log/slog"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -69,11 +71,16 @@ func (l *IPLimiter) Len() int {
 	return len(l.buckets)
 }
 
-// RateLimit refuses requests over the limit with 429 rate_limited and Retry-After: 1.
-func RateLimit(l *IPLimiter, trustedHops int) Middleware {
+// RateLimit refuses requests over the limit with 429 rate_limited and Retry-After: 1. At
+// debug level it logs the key it used, so TRUSTED_PROXY_HOPS can be checked on a new
+// deployment (LOG_LEVEL=debug briefly); the key is an IP, so never at info.
+func RateLimit(l *IPLimiter, trustedHops int, log *slog.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !l.Allow(limitKey(ClientIP(r, trustedHops))) {
+			key := limitKey(ClientIP(r, trustedHops))
+			log.DebugContext(r.Context(), "rate limit key", slog.String("key", key),
+				slog.Int("forwarded_for_entries", forwardedEntries(r)))
+			if !l.Allow(key) {
 				w.Header().Set("Retry-After", "1")
 				httpjson.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a moment.")
 				return
@@ -95,4 +102,12 @@ func limitKey(ip string) string {
 		return ip
 	}
 	return prefix.String()
+}
+
+func forwardedEntries(r *http.Request) int {
+	n := 0
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		n += strings.Count(v, ",") + 1
+	}
+	return n
 }

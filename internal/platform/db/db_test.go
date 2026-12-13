@@ -90,3 +90,11 @@ func TestStoreSearchTextIsGenerated(t *testing.T) {
 		t.Fatalf("search_text = %q", text)
 	}
 }
+
+func TestOpenSizesThePoolForCloudRun(t *testing.T) {
+	t.Parallel()
+	// Design §10: up to 3 instances × 10 connections, within Neon's limits.
+	if got := dbtest.New(t).Config().MaxConns; got != 10 {
+		t.Fatalf("MaxConns = %d, want 10", got)
+	}
+}
