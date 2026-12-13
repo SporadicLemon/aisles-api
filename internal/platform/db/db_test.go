@@ -1,0 +1,92 @@
+package db_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/SporadicLemon/aisles-api/internal/catalog"
+	"github.com/SporadicLemon/aisles-api/internal/platform/db"
+	"github.com/SporadicLemon/aisles-api/internal/platform/dbtest"
+)
+
+func TestMigrationsSeedTheCatalog(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	ctx := t.Context()
+
+	query := func(sql string) []string {
+		t.Helper()
+		rows, err := pool.Query(ctx, sql)
+		if err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	categoryIDs := make([]string, 0, len(catalog.Categories))
+	chainIDs := make([]string, 0, len(catalog.Chains))
+	for _, c := range catalog.Categories {
+		categoryIDs = append(categoryIDs, c.ID)
+	}
+	for _, c := range catalog.Chains {
+		chainIDs = append(chainIDs, c.ID)
+	}
+
+	if got := query("SELECT id FROM category ORDER BY default_rank"); !slices.Equal(got, categoryIDs) {
+		t.Errorf("categories = %v, want %v", got, categoryIDs)
+	}
+	if got := query("SELECT id FROM chain ORDER BY id"); !slices.Equal(got, slices.Sorted(slices.Values(chainIDs))) {
+		t.Errorf("chains = %v, want %v", got, chainIDs)
+	}
+	if got := query("SELECT unnest(ordering) FROM layout WHERE scope = 'national' AND scope_id = 'gb'"); !slices.Equal(got, categoryIDs) {
+		t.Errorf("national layout = %v, want %v", got, categoryIDs)
+	}
+	if got := query("SELECT extname FROM pg_extension WHERE extname IN ('postgis', 'pg_trgm') ORDER BY extname"); !slices.Equal(got, []string{"pg_trgm", "postgis"}) {
+		t.Errorf("extensions = %v", got)
+	}
+	for _, c := range catalog.Chains {
+		var name string
+		if err := pool.QueryRow(ctx, "SELECT name FROM chain WHERE id = $1", c.ID).Scan(&name); err != nil || name != c.Name {
+			t.Errorf("chain %s name = %q, %v; want %q", c.ID, name, err, c.Name)
+		}
+	}
+}
+
+func TestMigrateIsIdempotent(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	if err := db.Migrate(t.Context(), pool.Config().ConnString()); err != nil {
+		t.Fatalf("second Migrate: %v", err)
+	}
+}
+
+func TestStoreSearchTextIsGenerated(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	_, err := pool.Exec(ctx, `INSERT INTO store (id, chain_id, format, name, locality, postcode, location, osm_ref, seen_at)
+		VALUES ('st_aaaaaaaaaaaa', 'aldi', 'supermarket', 'Aldi', 'Cambridge', 'CB1 2AB',
+		        ST_SetSRID(ST_MakePoint(0.12, 52.2), 4326)::geography, 'node/1', now())`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text string
+	if err := pool.QueryRow(ctx, "SELECT search_text FROM store").Scan(&text); err != nil {
+		t.Fatal(err)
+	}
+	if text != "aldi cambridge cb1 2ab" {
+		t.Fatalf("search_text = %q", text)
+	}
+}

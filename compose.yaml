@@ -1,0 +1,20 @@
+# Local development database only. Tests start their own container with testcontainers.
+services:
+  postgres:
+    image: postgis/postgis:17-3.5-alpine
+    platform: linux/amd64 # only published for amd64; emulated on Apple silicon
+    environment:
+      POSTGRES_USER: aisles
+      POSTGRES_PASSWORD: aisles # local only
+      POSTGRES_DB: aisles
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aisles"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:

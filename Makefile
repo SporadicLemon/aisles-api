@@ -44,6 +44,23 @@ tidy: ## Tidy and verify go.mod
 	go mod tidy
 	go mod verify
 
+.PHONY: generate
+generate: ## Regenerate typed SQL code with sqlc
+	go tool sqlc generate
+
+.PHONY: db-up
+db-up: ## Start the local Postgres (PostGIS) on port 5433
+	docker compose up -d --wait postgres
+
+.PHONY: db-down
+db-down: ## Stop the local Postgres
+	docker compose down
+
+.PHONY: migrate
+migrate: ## Apply migrations to DATABASE_URL
+	@if [ -d cmd/aisles-admin ]; then go run ./cmd/aisles-admin migrate; \
+	else echo "cmd/aisles-admin arrives in Task 7; nothing to run yet"; fi
+
 .PHONY: check
 check: tidy lint test vuln ## Run everything CI runs
 
