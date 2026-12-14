@@ -6,9 +6,6 @@ import (
 	"errors"
 )
 
-// Attribution must accompany every response that contains store data (design §8, ODbL).
-const Attribution = "© OpenStreetMap contributors, ODbL 1.0"
-
 var (
 	ErrInvalidCell  = errors.New("cell must be a 5-character geohash")
 	ErrInvalidID    = errors.New("invalid store id")

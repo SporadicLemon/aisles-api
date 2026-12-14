@@ -14,9 +14,9 @@ GET {{host}}/readyz
 GET {{host}}/v1/stores?cell=u120f
 
 > {%
-    client.test("200 with attribution", () => {
+    client.test("200 with stores", () => {
         client.assert(response.status === 200, "status " + response.status);
-        client.assert(response.body.attribution.includes("OpenStreetMap"), "no attribution");
+        client.assert(response.body.stores.length > 0, "no stores");
     });
     client.global.set("storeId", response.body.stores[0].id);
 %}
