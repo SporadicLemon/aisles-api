@@ -1,21 +1,18 @@
 package stores_test
 
 import (
-	"crypto/sha256"
-	"encoding/base32"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mmcloughlin/geohash"
 
+	"github.com/SporadicLemon/aisles-api/internal/importer"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
 )
 
 // testID makes a valid store id from any seed.
 func testID(seed string) string {
-	sum := sha256.Sum256([]byte(seed))
-	return "st_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:]))[:12]
+	return importer.StoreID(seed)
 }
 
 func ptr(s string) *string { return &s }

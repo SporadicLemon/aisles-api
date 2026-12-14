@@ -77,7 +77,7 @@ func TestStoreSearchTextIsGenerated(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	_, err := pool.Exec(ctx, `INSERT INTO store (id, chain_id, format, name, locality, postcode, location, osm_ref, seen_at)
-		VALUES ('st_aaaaaaaaaaaa', 'aldi', 'supermarket', 'Aldi', 'Cambridge', 'CB1 2AB',
+		VALUES ('ed62b6a5-904c-59c6-99df-6e216267bb78', 'aldi', 'supermarket', 'Aldi', 'Cambridge', 'CB1 2AB',
 		        ST_SetSRID(ST_MakePoint(0.12, 52.2), 4326)::geography, 'node/1', now())`)
 	if err != nil {
 		t.Fatal(err)

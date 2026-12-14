@@ -6,6 +6,7 @@ require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/getsentry/sentry-go/slog v0.50.1
+	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/mmcloughlin/geohash v0.10.0
 	github.com/pressly/goose/v3 v3.30.2
@@ -44,7 +45,6 @@ require (
 	github.com/go-openapi/swag/jsonname v0.25.5 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect
 	github.com/google/cel-go v0.28.0 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/mux v1.8.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect

@@ -58,7 +58,7 @@ GET {{host}}/v1/stores?cell=abc
 GET {{host}}/v1/stores/not-a-store
 
 ### Errors: unknown store (404 store_not_found)
-GET {{host}}/v1/stores/st_zzzzzzzzzzzz
+GET {{host}}/v1/stores/92fa90f4-f1eb-5ca4-9066-20a9cb8bd006
 
 ### Errors: unknown postcode (404 postcode_not_found)
 GET {{host}}/v1/stores/search?q=ZZ9%209ZZ

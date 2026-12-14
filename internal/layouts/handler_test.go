@@ -83,8 +83,8 @@ func TestLayoutErrors(t *testing.T) {
 		status int
 		code   string
 	}{
-		"/v1/layouts/st_zzzzzzzzzzzz": {http.StatusNotFound, "store_not_found"},
-		"/v1/layouts/nope":            {http.StatusBadRequest, "invalid_id"},
+		"/v1/layouts/92fa90f4-f1eb-5ca4-9066-20a9cb8bd006": {http.StatusNotFound, "store_not_found"},
+		"/v1/layouts/nope": {http.StatusBadRequest, "invalid_id"},
 	} {
 		rec := get(t, svc, path, "")
 		var body struct {

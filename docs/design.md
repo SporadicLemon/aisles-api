@@ -132,7 +132,7 @@ CREATE TABLE category (id text PRIMARY KEY, name text NOT NULL, default_rank int
 CREATE TABLE chain    (id text PRIMARY KEY, name text NOT NULL);
 
 CREATE TABLE store (
-  id          text PRIMARY KEY,                 -- 'st_' + first 12 base32 chars of sha256(osm_ref)
+  id          text PRIMARY KEY,                 -- UUIDv5 of osm_ref (importer.StoreNamespace)
   chain_id    text NOT NULL REFERENCES chain(id),
   format      text NOT NULL,                    -- 'extra', 'express', 'local', 'supermarket', …
   name        text NOT NULL,
@@ -255,7 +255,7 @@ arrive with `POST /v1/trips` in Phase 2.
 
 - `http.Server` timeouts (already set), plus `MaxHeaderBytes`; request bodies capped at 64 KB.
 - Strict input checks: geohash alphabet and length exactly 5; search `q` 2–60 characters;
-  store ids match `^st_[a-z2-7]{12}$`.
+  store ids are lower-case UUIDv5s: `^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`.
 - Per-IP token bucket (10 requests a second, burst 30), configurable. Client IP comes from
   `X-Forwarded-For`, counting `TRUSTED_PROXY_HOPS` from the right (Cloud Run: confirm the
   value on first deploy from the logs).

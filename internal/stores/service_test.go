@@ -110,10 +110,27 @@ func TestGetUnknownIsNotFound(t *testing.T) {
 	}
 }
 
+func TestGetAcceptsAUUIDv5(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	if _, err := stores.NewService(pool, nil).Get(t.Context(), "02d0f19a-c457-5e2f-8898-fa211090865a"); !errors.Is(err, stores.ErrNotFound) {
+		t.Fatalf("error = %v, want ErrNotFound (a valid id that is not stored)", err)
+	}
+}
+
 func TestGetRejectsBadIDs(t *testing.T) {
 	t.Parallel()
 	svc := stores.NewService(nil, nil)
-	for _, id := range []string{"", "st_", "st_ABCDEFGHIJKL", "st_abcdefghijk1", "xx_abcdefghijkl", "st_abcdefghijklm"} {
+	for _, id := range []string{
+		"",
+		"st_abcdefghijkl",                        // the old format
+		"02D0F19A-C457-5E2F-8898-FA211090865A",   // upper case
+		"02d0f19ac4575e2f8898fa211090865a",       // no hyphens
+		"{02d0f19a-c457-5e2f-8898-fa211090865a}", // braces
+		"02d0f19a-c457-4e2f-8898-fa211090865a",   // version 4, not 5
+		"02d0f19a-c457-5e2f-c898-fa211090865a",   // wrong variant
+		"02d0f19a-c457-5e2f-8898-fa211090865a0",  // too long
+	} {
 		if _, err := svc.Get(t.Context(), id); !errors.Is(err, stores.ErrInvalidID) {
 			t.Errorf("Get(%q) error = %v, want ErrInvalidID", id, err)
 		}

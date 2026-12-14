@@ -2,14 +2,14 @@
 package importer
 
 import (
-	"crypto/sha256"
-	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/SporadicLemon/aisles-api/internal/catalog"
 	"github.com/SporadicLemon/aisles-api/internal/postcodes"
@@ -120,11 +120,13 @@ func firstOf(tags map[string]string, keys ...string) string {
 	return ""
 }
 
-var idEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+// StoreNamespace is the UUID namespace for store ids. Never change it: every store's id
+// is derived from it, in every environment and in every client that has saved one.
+var StoreNamespace = uuid.MustParse("40571a9d-8775-4c93-9190-a6653cee2800")
 
-// StoreID is the store's public id: "st_" and the first 12 characters of the lower-case
-// base32 SHA-256 of its OpenStreetMap ref, so it stays the same across imports.
+// StoreID is the store's public id: the UUIDv5 of its OpenStreetMap ref in StoreNamespace,
+// so it stays the same across imports and environments. Migration 00003 computes the same
+// value in SQL.
 func StoreID(ref string) string {
-	sum := sha256.Sum256([]byte(ref))
-	return "st_" + strings.ToLower(idEncoding.EncodeToString(sum[:]))[:12]
+	return uuid.NewSHA1(StoreNamespace, []byte(ref)).String()
 }

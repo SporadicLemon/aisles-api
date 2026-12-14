@@ -69,10 +69,10 @@ func TestGoldenFilesMatchTheSpec(t *testing.T) {
 	t.Parallel()
 	_, router := load(t)
 	for path, file := range map[string]string{
-		"/v1/stores?cell=u120f":       "../internal/stores/testdata/stores_in_cell.golden.json",
-		"/v1/stores/search?q=aldi":    "../internal/stores/testdata/search.golden.json",
-		"/v1/stores/st_abcdefghijkl":  "../internal/stores/testdata/store_by_id.golden.json",
-		"/v1/layouts/st_abcdefghijkl": "../internal/layouts/testdata/layout.golden.json",
+		"/v1/stores?cell=u120f":                            "../internal/stores/testdata/stores_in_cell.golden.json",
+		"/v1/stores/search?q=aldi":                         "../internal/stores/testdata/search.golden.json",
+		"/v1/stores/ed62b6a5-904c-59c6-99df-6e216267bb78":  "../internal/stores/testdata/store_by_id.golden.json",
+		"/v1/layouts/ed62b6a5-904c-59c6-99df-6e216267bb78": "../internal/layouts/testdata/layout.golden.json",
 	} {
 		body, err := os.ReadFile(file)
 		if err != nil {

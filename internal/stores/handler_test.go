@@ -47,7 +47,7 @@ func golden(t *testing.T, name string, got []byte) {
 // fixedStore has a fixed id and round coordinates so the golden files stay stable.
 func fixedStore() stores.Store {
 	return stores.Store{
-		ID: "st_abcdefghijkl", ChainID: "aldi", Format: "supermarket", Name: "Aldi",
+		ID: "ed62b6a5-904c-59c6-99df-6e216267bb78", ChainID: "aldi", Format: "supermarket", Name: "Aldi",
 		Locality: ptr("Cambridge"), Postcode: ptr("CB1 2AB"), Lat: 52.2, Lng: 0.13,
 	}
 }
@@ -56,7 +56,7 @@ func TestStoresInCellJSON(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	insertStore(t, pool, fixedStore(), true)
-	noAddress := stores.Store{ID: "st_mnopqrstuvwx", ChainID: "lidl", Format: "supermarket", Name: "Lidl", Lat: 52.21, Lng: 0.14}
+	noAddress := stores.Store{ID: "1d2595dd-d0f4-5faa-b1fb-531a4f939b5c", ChainID: "lidl", Format: "supermarket", Name: "Lidl", Lat: 52.21, Lng: 0.14}
 	insertStore(t, pool, noAddress, true)
 
 	rec := serve(t, stores.NewService(pool, nil), "/v1/stores?cell=u120f")
@@ -74,7 +74,7 @@ func TestStoreByIDJSON(t *testing.T) {
 	pool := dbtest.New(t)
 	insertStore(t, pool, fixedStore(), true)
 
-	rec := serve(t, stores.NewService(pool, nil), "/v1/stores/st_abcdefghijkl")
+	rec := serve(t, stores.NewService(pool, nil), "/v1/stores/ed62b6a5-904c-59c6-99df-6e216267bb78")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
@@ -96,7 +96,7 @@ func TestStoresErrors(t *testing.T) {
 		{"/v1/stores", http.StatusBadRequest, "invalid_cell"},
 		{"/v1/stores?cell=gcpva", http.StatusBadRequest, "invalid_cell"},
 		{"/v1/stores/nope", http.StatusBadRequest, "invalid_id"},
-		{"/v1/stores/st_abcdefghijkl", http.StatusNotFound, "store_not_found"},
+		{"/v1/stores/ed62b6a5-904c-59c6-99df-6e216267bb78", http.StatusNotFound, "store_not_found"},
 	}
 	for _, tt := range tests {
 		rec := serve(t, svc, tt.path)

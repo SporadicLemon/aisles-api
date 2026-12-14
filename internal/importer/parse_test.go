@@ -3,7 +3,6 @@ package importer_test
 import (
 	"os"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -131,14 +130,13 @@ func TestClassifyNameFallsBackToBrandThenChain(t *testing.T) {
 	}
 }
 
-func TestStoreIDIsStableAndValid(t *testing.T) {
+func TestStoreIDIsAUUIDv5OfTheOSMRef(t *testing.T) {
 	t.Parallel()
-	valid := regexp.MustCompile(`^st_[a-z2-7]{12}$`)
-	a, b := importer.StoreID("node/21591550"), importer.StoreID("node/21591550")
-	if a != b || !valid.MatchString(a) {
-		t.Fatalf("ids %q, %q", a, b)
+	// Expected value computed independently: Python uuid.uuid5(StoreNamespace, "node/21591550").
+	if got := importer.StoreID("node/21591550"); got != "02d0f19a-c457-5e2f-8898-fa211090865a" {
+		t.Fatalf("StoreID = %q", got)
 	}
-	if importer.StoreID("way/21591550") == a {
+	if importer.StoreID("way/21591550") == importer.StoreID("node/21591550") {
 		t.Fatal("different refs share an id")
 	}
 }

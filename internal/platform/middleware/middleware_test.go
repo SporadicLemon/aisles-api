@@ -275,7 +275,7 @@ func TestRateLimitLogsItsKeyOnlyAtDebug(t *testing.T) {
 		var buf bytes.Buffer
 		log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level}))
 		h := middleware.RateLimit(middleware.NewIPLimiter(10, 10, time.Now), 1, log)(ok)
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stores/st_abcdefghijkl", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stores/ed62b6a5-904c-59c6-99df-6e216267bb78", nil)
 		r.Header.Set("X-Forwarded-For", "1.1.1.1, 203.0.113.7")
 		h.ServeHTTP(httptest.NewRecorder(), r)
 		if got := strings.Contains(buf.String(), "203.0.113.7"); got != wantIP {

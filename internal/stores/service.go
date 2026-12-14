@@ -21,7 +21,8 @@ import (
 
 const geohashAlphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
 
-var idPattern = regexp.MustCompile(`^st_[a-z2-7]{12}$`)
+// idPattern is a lower-case, hyphenated UUIDv5 (RFC 9562 variant), as importer.StoreID makes.
+var idPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // Service reads stores from Postgres.
 type Service struct {

@@ -14,7 +14,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/stores"
 )
 
-const storeID = "st_abcdefghijkl"
+const storeID = "ed62b6a5-904c-59c6-99df-6e216267bb78"
 
 // setup returns a database with one Aldi supermarket and a layouts service over it.
 func setup(t *testing.T) (*pgxpool.Pool, *layouts.Service) {
@@ -89,7 +89,7 @@ func TestMostSpecificLayoutWins(t *testing.T) {
 func TestUnknownStoreIs404(t *testing.T) {
 	t.Parallel()
 	_, svc := setup(t)
-	if _, err := svc.ForStore(t.Context(), "st_zzzzzzzzzzzz"); !errors.Is(err, stores.ErrNotFound) {
+	if _, err := svc.ForStore(t.Context(), "92fa90f4-f1eb-5ca4-9066-20a9cb8bd006"); !errors.Is(err, stores.ErrNotFound) {
 		t.Fatalf("err = %v, want stores.ErrNotFound", err)
 	}
 }

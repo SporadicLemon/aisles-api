@@ -122,7 +122,7 @@ func TestEndToEnd(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	_, err := pool.Exec(t.Context(), `INSERT INTO store (id, chain_id, format, name, locality, postcode, location, osm_ref, seen_at)
-		VALUES ('st_abcdefghijkl', 'aldi', 'supermarket', 'Aldi', 'Cambridge', 'CB1 2AB',
+		VALUES ('ed62b6a5-904c-59c6-99df-6e216267bb78', 'aldi', 'supermarket', 'Aldi', 'Cambridge', 'CB1 2AB',
 		        ST_SetSRID(ST_MakePoint(0.13, 52.2), 4326)::geography, 'node/1', now())`)
 	if err != nil {
 		t.Fatal(err)
@@ -136,10 +136,10 @@ func TestEndToEnd(t *testing.T) {
 
 	for _, path := range []string{
 		"/v1/stores?cell=u120f",
-		"/v1/stores/st_abcdefghijkl",
+		"/v1/stores/ed62b6a5-904c-59c6-99df-6e216267bb78",
 		"/v1/stores/search?q=CB1+2AB",
 		"/v1/stores/search?q=aldi",
-		"/v1/layouts/st_abcdefghijkl",
+		"/v1/layouts/ed62b6a5-904c-59c6-99df-6e216267bb78",
 	} {
 		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+path, nil)
 		resp, err := srv.Client().Do(req)
@@ -148,7 +148,7 @@ func TestEndToEnd(t *testing.T) {
 		}
 		b, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `"st_abcdefghijkl"`) {
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `"ed62b6a5-904c-59c6-99df-6e216267bb78"`) {
 			t.Errorf("%s: %d %s", path, resp.StatusCode, b)
 		}
 		if strings.HasPrefix(path, "/v1/stores") && !strings.Contains(string(b), `"chain":"aldi"`) {

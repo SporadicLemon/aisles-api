@@ -204,9 +204,10 @@ components:
   schemas:
     StoreID:
       type: string
-      pattern: "^st_[a-z2-7]{12}$"
-      description: Stable across imports; derived from the store's OpenStreetMap id.
-      example: st_4zfmrozpg5st
+      format: uuid
+      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      description: A lower-case UUIDv5 derived from the store's OpenStreetMap id, so it is stable across imports and the same in every environment.
+      example: ed62b6a5-904c-59c6-99df-6e216267bb78
 
     ChainID:
       type: string
