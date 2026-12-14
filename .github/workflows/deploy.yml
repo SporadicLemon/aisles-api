@@ -1,6 +1,7 @@
 name: Deploy
 
-# Builds one image after CI passes on main, deploys it to staging, then to production.
+# Builds one image after CI passes on main, deploys it to staging, then to production
+# (production only when the repository variable DEPLOY_PRODUCTION is 'true').
 # Inert until the repository variables GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOY_SA and
 # GCP_RUNTIME_SA exist (see docs/deploy.md).
 
@@ -74,6 +75,11 @@ jobs:
 
   staging:
     needs: build
+    # A called workflow can only use the permissions its caller grants; the job needs an
+    # OIDC token for Google sign-in.
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/deploy-environment.yml
     with:
       environment: staging
@@ -81,8 +87,13 @@ jobs:
       sha: ${{ needs.build.outputs.sha }}
     secrets: inherit
 
+  # Off until the repository variable DEPLOY_PRODUCTION is 'true' (see issue: enable production).
   production:
     needs: [build, staging]
+    if: vars.DEPLOY_PRODUCTION == 'true'
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/deploy-environment.yml
     with:
       environment: production
