@@ -1,3 +1,7 @@
+# Load local settings from .env (if present) and pass them to every recipe.
+-include .env
+export
+
 BINARY  := aisles-api
 PKG     := github.com/SporadicLemon/aisles-api
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)

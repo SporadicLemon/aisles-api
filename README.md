@@ -15,9 +15,8 @@ Design: [`docs/design.md`](docs/design.md).
 ## Getting started
 
 ```sh
-cp .env.example .env   # local settings; never commit real values
+cp .env.example .env   # local settings, loaded by make; never commit real values
 make db-up             # PostGIS on localhost:5433
-export $(grep -v '^#' .env | xargs)
 make migrate           # apply the schema and seed the catalogue
 make import            # load UK stores from OpenStreetMap (a few minutes)
 make run               # API on :8080
