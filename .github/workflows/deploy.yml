@@ -87,7 +87,7 @@ jobs:
       sha: ${{ needs.build.outputs.sha }}
     secrets: inherit
 
-  # Off until the repository variable DEPLOY_PRODUCTION is 'true' (see issue: enable production).
+  # Off until the repository variable DEPLOY_PRODUCTION is 'true' (see issue #3).
   production:
     needs: [build, staging]
     if: vars.DEPLOY_PRODUCTION == 'true'
