@@ -98,3 +98,39 @@ func TestOpenSizesThePoolForCloudRun(t *testing.T) {
 		t.Fatalf("MaxConns = %d, want 10", got)
 	}
 }
+
+func TestSeedOrdersAreCompletePermutations(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	want := make([]string, 0, len(catalog.Categories))
+	for _, c := range catalog.Categories {
+		want = append(want, c.ID)
+	}
+	slices.Sort(want)
+
+	rows, err := pool.Query(t.Context(), `SELECT scope, scope_id, ordering FROM layout_seed ORDER BY scope, scope_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var scope, scopeID string
+		var ordering []string
+		if err := rows.Scan(&scope, &scopeID, &ordering); err != nil {
+			t.Fatal(err)
+		}
+		seen[scope+"/"+scopeID] = true
+		if got := slices.Sorted(slices.Values(ordering)); !slices.Equal(got, want) {
+			t.Errorf("%s/%s ordering is not the 18 categories once each: %v", scope, scopeID, ordering)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"national/gb", "chain/aldi", "chain/lidl"} {
+		if !seen[k] {
+			t.Errorf("no seed for %s", k)
+		}
+	}
+}

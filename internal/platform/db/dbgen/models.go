@@ -29,6 +29,12 @@ type Layout struct {
 	ComputedAt pgtype.Timestamptz
 }
 
+type LayoutSeed struct {
+	Scope    string
+	ScopeID  string
+	Ordering []string
+}
+
 type Store struct {
 	ID         string
 	ChainID    string

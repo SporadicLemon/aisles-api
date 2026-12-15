@@ -164,6 +164,17 @@ CREATE TABLE layout (
 Seeded by migration: the 18 categories, the 10 chains, and the national layout (categories in
 `default_rank` order).
 
+```sql
+-- Hand-written orders (Phase 2): the starting point for learning, and what `layout` falls
+-- back to when learned data is withdrawn. National, plus Aldi and Lidl chain orders.
+CREATE TABLE layout_seed (
+  scope     text   NOT NULL CHECK (scope IN ('chain_format','chain','national')),
+  scope_id  text   NOT NULL,
+  ordering  text[] NOT NULL,
+  PRIMARY KEY (scope, scope_id)
+);
+```
+
 ## 8. Store data (OpenStreetMap)
 
 One Overpass query, run weekly:
@@ -295,5 +306,5 @@ Jobs and Scheduler free tiers). Stores take about 13,500 rows, a few MB.
 ## 15. Open decisions
 
 1. Product name ("Aisles" is a working name).
-2. Per-chain default layouts (Aldi and Lidl) instead of one national default.
+2. ~~Per-chain default layouts~~: decided, Aldi and Lidl chain orders are seeded (2026-12-15).
 3. When Sortie starts calling the API: after Phase 1 is deployed, as a separate Sortie plan.

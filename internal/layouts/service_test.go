@@ -16,12 +16,13 @@ import (
 
 const storeID = "ed62b6a5-904c-59c6-99df-6e216267bb78"
 
-// setup returns a database with one Aldi supermarket and a layouts service over it.
+// setup returns a database with one Tesco superstore (no seeded chain order) and a layouts
+// service over it.
 func setup(t *testing.T) (*pgxpool.Pool, *layouts.Service) {
 	t.Helper()
 	pool := dbtest.New(t)
 	_, err := pool.Exec(t.Context(), `INSERT INTO store (id, chain_id, format, name, location, osm_ref, seen_at)
-		VALUES ($1, 'aldi', 'supermarket', 'Aldi', ST_SetSRID(ST_MakePoint(0.13, 52.2), 4326)::geography, 'node/1', now())`, storeID)
+		VALUES ($1, 'tesco', 'superstore', 'Tesco', ST_SetSRID(ST_MakePoint(0.13, 52.2), 4326)::geography, 'node/1', now())`, storeID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,15 +66,15 @@ func TestMostSpecificLayoutWins(t *testing.T) {
 	pool, svc := setup(t)
 	reversed := slices.Clone(categoryIDs())
 	slices.Reverse(reversed)
-	addLayout(t, pool, "chain", "aldi", categoryIDs(), 1)
-	addLayout(t, pool, "chain_format", "aldi/supermarket", reversed, 3)
-	addLayout(t, pool, "chain", "lidl", categoryIDs(), 1) // another chain's layout is ignored
+	addLayout(t, pool, "chain", "tesco", categoryIDs(), 1)
+	addLayout(t, pool, "chain_format", "tesco/superstore", reversed, 3)
+	addLayout(t, pool, "chain", "sainsburys", categoryIDs(), 1) // another chain's layout is ignored
 
 	l, err := svc.ForStore(t.Context(), storeID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Scope != "chain_format" || l.ScopeID != "aldi/supermarket" || !slices.Equal(l.Ordering, reversed) {
+	if l.Scope != "chain_format" || l.ScopeID != "tesco/superstore" || !slices.Equal(l.Ordering, reversed) {
 		t.Fatalf("layout = %+v, want chain_format", l)
 	}
 	if l.Confidence == nil || *l.Confidence != 0.75 || l.SampleSize != 12 || l.Version != 3 {
@@ -114,5 +115,34 @@ func TestETagChangesWithContent(t *testing.T) {
 		if l.ETag() == etag {
 			t.Errorf("changing %s kept the ETag %s", name, etag)
 		}
+	}
+}
+
+func TestAldiStoreGetsChainSeed(t *testing.T) {
+	t.Parallel()
+	pool, svc := setup(t)
+	const aldiID = "1d2595dd-d0f4-5faa-b1fb-531a4f939b5c"
+	if _, err := pool.Exec(t.Context(), `INSERT INTO store (id, chain_id, format, name, location, osm_ref, seen_at)
+		VALUES ($1, 'aldi', 'supermarket', 'Aldi', ST_SetSRID(ST_MakePoint(0.14, 52.21), 4326)::geography, 'node/2', now())`, aldiID); err != nil {
+		t.Fatal(err)
+	}
+	var seed []string
+	if err := pool.QueryRow(t.Context(), `SELECT ordering FROM layout_seed WHERE scope = 'chain' AND scope_id = 'aldi'`).Scan(&seed); err != nil {
+		t.Fatal(err)
+	}
+	l, err := svc.ForStore(t.Context(), aldiID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Scope != "chain" || l.ScopeID != "aldi" || !slices.Equal(l.Ordering, seed) || l.Confidence != nil || l.SampleSize != 0 {
+		t.Errorf("layout = %+v, want the Aldi chain seed %v", l, seed)
+	}
+}
+
+func TestTescoStillGetsNational(t *testing.T) {
+	t.Parallel()
+	_, svc := setup(t) // the fixture store is a Tesco superstore
+	if l, err := svc.ForStore(t.Context(), storeID); err != nil || l.Scope != "national" {
+		t.Fatalf("layout = %+v, %v; want national", l, err)
 	}
 }
