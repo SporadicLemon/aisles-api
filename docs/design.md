@@ -202,8 +202,8 @@ city. OSM names are usually just the brand ("Tesco"), so search covers name, tow
 
 Chain ids are the same as Sortie's `UkChain` ids. Stores of other brands are skipped.
 
-**ODbL:** responses do not carry an attribution field; apps that show store data display
-"© OpenStreetMap contributors, ODbL 1.0" themselves, and the README and OpenAPI spec say so. The store
+**ODbL:** every response that contains store data carries
+`"attribution": "© OpenStreetMap contributors, ODbL 1.0"`, and so does the README. The store
 table is a derived database: if it's ever published or given out, it goes under ODbL. Learned
 layouts are kept in separate tables and are not derived from OSM.
 

@@ -109,6 +109,7 @@ internal/server/       routing
 Store names and locations come from [OpenStreetMap](https://www.openstreetmap.org/copyright),
 © OpenStreetMap contributors, available under the
 [Open Database Licence (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-API responses do not carry the attribution: apps that show the data must display
-"© OpenStreetMap contributors, ODbL 1.0" themselves. The store table is a derived database: if it is ever published or shared, it
+Every API response that contains store data carries
+`"attribution": "© OpenStreetMap contributors, ODbL 1.0"`, and apps that show the data must
+display it. The store table is a derived database: if it is ever published or shared, it
 must be shared under the ODbL too. Walking-order layouts are not derived from OpenStreetMap.

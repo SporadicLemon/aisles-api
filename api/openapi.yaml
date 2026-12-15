@@ -6,8 +6,8 @@ info:
     A directory of UK supermarkets and the order to walk their categories in, for the
     Sortie shopping-list app.
 
-    Store data © OpenStreetMap contributors, ODbL 1.0. Apps that show store data must
-    display that attribution; responses do not carry it.
+    Store data © OpenStreetMap contributors, ODbL 1.0. Every response that contains stores
+    carries an `attribution` field, which apps must display.
 
     Requests are rate limited per IP (IPv6 per /64): 10 a second, bursts of 30. Over the
     limit gives `429 rate_limited` with `Retry-After: 1`. `/healthz` is exempt.
@@ -239,21 +239,27 @@ components:
         lat: {type: number, format: double, minimum: -90, maximum: 90, example: 52.1715638}
         lng: {type: number, format: double, minimum: -180, maximum: 180, example: 0.1109677}
 
+    Attribution:
+      type: string
+      enum: ["© OpenStreetMap contributors, ODbL 1.0"]
+
     StoreList:
       type: object
-      required: [stores]
+      required: [stores, attribution]
       additionalProperties: false
       properties:
         stores:
           type: array
           items: {$ref: "#/components/schemas/Store"}
+        attribution: {$ref: "#/components/schemas/Attribution"}
 
     StoreResponse:
       type: object
-      required: [store]
+      required: [store, attribution]
       additionalProperties: false
       properties:
         store: {$ref: "#/components/schemas/Store"}
+        attribution: {$ref: "#/components/schemas/Attribution"}
 
     Layout:
       type: object

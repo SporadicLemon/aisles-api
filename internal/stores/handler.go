@@ -24,11 +24,13 @@ type handler struct {
 }
 
 type storesResponse struct {
-	Stores []Store `json:"stores"`
+	Stores      []Store `json:"stores"`
+	Attribution string  `json:"attribution"`
 }
 
 type storeResponse struct {
-	Store Store `json:"store"`
+	Store       Store  `json:"store"`
+	Attribution string `json:"attribution"`
 }
 
 func (h handler) inCell(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +41,7 @@ func (h handler) inCell(w http.ResponseWriter, r *http.Request) {
 	}
 	// The URL holds a (coarse) location, so only the phone may cache it.
 	w.Header().Set("Cache-Control", "private, max-age=3600")
-	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found})
+	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found, Attribution: Attribution})
 }
 
 func (h handler) search(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +52,7 @@ func (h handler) search(w http.ResponseWriter, r *http.Request) {
 	}
 	// The URL can hold a postcode, so only the phone may cache it, never a shared cache.
 	w.Header().Set("Cache-Control", "private, max-age=3600")
-	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found})
+	httpjson.Write(w, http.StatusOK, storesResponse{Stores: found, Attribution: Attribution})
 }
 
 func (h handler) get(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +62,7 @@ func (h handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	httpjson.Write(w, http.StatusOK, storeResponse{Store: store})
+	httpjson.Write(w, http.StatusOK, storeResponse{Store: store, Attribution: Attribution})
 }
 
 // writeError maps service errors to the API's error responses. Anything unexpected is
