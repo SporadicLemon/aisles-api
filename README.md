@@ -42,6 +42,9 @@ Every response is JSON. Errors look like `{"error":{"code":"…","message":"…"
 | `GET /v1/stores/search?q=…` | Up to 20 stores. A full UK postcode gives the nearest stores within 10 km; other text matches store names, towns and postcodes. |
 | `GET /v1/stores/{id}` | One store. |
 | `GET /v1/layouts/{storeId}` | The store's category walking order: its own, else its chain and format's, else its chain's, else the national default. Supports `ETag` / `If-None-Match`. |
+| `POST /v1/devices` | An anonymous device token (`201 {"token","expires_at"}`) for uploading trips. Only its SHA-256 is stored; it expires after 90 days. 3 per IP, then one every 20 minutes. |
+| `DELETE /v1/devices/me` | Forgets the device and every trip it sent (`Authorization: Bearer <token>`). |
+| `POST /v1/trips` | One shop's categories in tick order, with seconds since the first tick (`Authorization: Bearer <token>`). One per device, store and London day; 20 per device per day. |
 | `GET /healthz` | Liveness. |
 | `GET /readyz` | Readiness: 200 when the database answers. Rate limited, unlike `/healthz`. |
 
@@ -64,6 +67,7 @@ because they can hold a location; deployments must also exclude Cloud Run's own 
 | `SENTRY_DSN` | (off) | Sends errors, traces, warning and error logs to Sentry (`the-cheapest-pint/aisles-api`). Get it with `sentry dsn list the-cheapest-pint/aisles-api`. Unset sends nothing. No query strings, bodies, cookies or headers beyond `User-Agent` and `X-Request-Id` are sent. |
 | `SENTRY_ENVIRONMENT` | `development` | `staging` or `production` on Cloud Run. |
 | `SENTRY_TRACES_SAMPLE_RATE` | `1.0` in development, else `0.1` | Share of requests traced (0–1). `/healthz` and `/readyz` are never traced. |
+| `LEARN_SCHEDULE` | (off) | Crontab (Europe/London) of the nightly learning job. With `SENTRY_DSN`, `learn-layouts` reports Sentry Crons check-ins to the monitor `layout-learn-<environment>`. |
 | `IMPORT_SCHEDULE` | (off) | Crontab (Europe/London) of the store import. With `SENTRY_DSN`, `import-stores` reports Sentry Crons check-ins to the monitor `store-import-<environment>`. |
 | `CORS_ALLOW_ORIGIN` | (off) | One exact origin allowed to call the API from a browser, for local Swagger UI. Leave unset in staging and production. |
 
@@ -73,6 +77,7 @@ because they can hold a location; deployments must also exclude Cloud Run's own 
 | :--- | :--- |
 | `aisles-api` | The HTTP API. |
 | `aisles-admin migrate` | Applies database migrations. Deploys run it before the new revision starts. |
+| `aisles-admin learn-layouts` | The nightly job: deletes expired devices and trips over 90 days old, then learns and publishes chain, format and store walking orders from trips (design §7). One run at a time. |
 | `aisles-admin import-stores` | Imports UK stores from OpenStreetMap. Deployed as a Cloud Run job, run by hand until a weekly schedule is added. Stores missing from an import are deactivated only when the import holds at least 80% of the active stores; otherwise the job fails and nothing is deactivated. |
 
 ## Development
@@ -85,7 +90,7 @@ because they can hold a location; deployments must also exclude Cloud Run's own 
 | `make lint` / `make fmt` | golangci-lint / gofumpt and goimports |
 | `make generate` | Regenerate the typed SQL code (`sqlc`) after changing `internal/platform/db/queries` |
 | `make db-up` / `make db-down` | Start or stop the local PostGIS |
-| `make migrate` / `make import` | Run the admin commands against `DATABASE_URL` |
+| `make migrate` / `make import` / `make learn` | Run the admin commands against `DATABASE_URL` |
 | `make vuln` | govulncheck |
 | `make check` | Everything CI runs |
 | `make docker` | Build the container image (both binaries) |
@@ -94,10 +99,14 @@ because they can hold a location; deployments must also exclude Cloud Run's own 
 
 ```
 cmd/aisles-api/        the API
-cmd/aisles-admin/      migrations and the store import
+cmd/aisles-admin/      migrations, the store import and the learning job
 internal/catalog/      shared category and chain ids (same as Sortie's)
 internal/stores/       store directory: by cell, by id, search
 internal/layouts/      walking order per store, with fallback
+internal/devices/      anonymous device tokens
+internal/trips/        trip uploads
+internal/learn/        the learning algorithm (pure)
+internal/learnjob/     the nightly learn-layouts job
 internal/postcodes/    postcodes.io client
 internal/importer/     OpenStreetMap (Overpass) import
 internal/platform/     config, database and migrations, HTTP middleware

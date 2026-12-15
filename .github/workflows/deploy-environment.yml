@@ -2,7 +2,7 @@ name: Deploy environment
 
 # Called by deploy.yml once per environment. Runs migrations against the environment's
 # database, keeps its Secret Manager copy of DATABASE_URL up to date, then deploys the API
-# service and the weekly import job from the already-built image.
+# service, the weekly import job and the nightly learning job from the already-built image.
 
 on:
   workflow_call:
@@ -37,19 +37,22 @@ jobs:
       IMAGE: ${{ inputs.image }}
       SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
       IMPORT_JOB: ${{ vars.CLOUD_RUN_IMPORT_JOB }}
+      LEARN_JOB: ${{ vars.CLOUD_RUN_LEARN_JOB }}
       DB_SECRET_NAME: ${{ vars.DB_SECRET_NAME }}
       RUNTIME_SA: ${{ vars.GCP_RUNTIME_SA }}
       # Not a secret (it only allows sending events), but kept out of the public repo.
       SENTRY_DSN: ${{ vars.SENTRY_DSN }}
       # Sunday, Europe/London; matches the Cloud Scheduler triggers in docs/deploy.md.
       IMPORT_SCHEDULE: ${{ inputs.environment == 'production' && '0 4 * * 0' || '0 3 * * 0' }}
+      # Nightly, Europe/London; matches the learn jobs' Cloud Scheduler triggers.
+      LEARN_SCHEDULE: ${{ inputs.environment == 'production' && '30 3 * * *' || '30 2 * * *' }}
     steps:
       - name: Check the environment is configured
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           missing=""
-          for name in SERVICE IMPORT_JOB DB_SECRET_NAME RUNTIME_SA DATABASE_URL SENTRY_DSN; do
+          for name in SERVICE IMPORT_JOB LEARN_JOB DB_SECRET_NAME RUNTIME_SA DATABASE_URL SENTRY_DSN; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
@@ -116,6 +119,21 @@ jobs:
             --set-env-vars "SENTRY_DSN=${SENTRY_DSN},SENTRY_ENVIRONMENT=${{ inputs.environment }},IMPORT_SCHEDULE=${IMPORT_SCHEDULE}" \
             --command /aisles-admin \
             --args import-stores \
+            --task-timeout 15m \
+            --max-retries 1 \
+            --memory 512Mi \
+            --quiet
+
+      - name: Deploy the nightly layout learning job
+        run: |
+          gcloud run jobs deploy "$LEARN_JOB" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --service-account "$RUNTIME_SA" \
+            --set-secrets "DATABASE_URL=${DB_SECRET_NAME}:latest" \
+            --set-env-vars "SENTRY_DSN=${SENTRY_DSN},SENTRY_ENVIRONMENT=${{ inputs.environment }},LEARN_SCHEDULE=${LEARN_SCHEDULE}" \
+            --command /aisles-admin \
+            --args learn-layouts \
             --task-timeout 15m \
             --max-retries 1 \
             --memory 512Mi \

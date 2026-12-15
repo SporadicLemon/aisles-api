@@ -121,8 +121,7 @@ own parser tests, so a change on either side breaks a test.
 
 ## 7. Data model (Postgres)
 
-Phase 1 tables (`trip`, `trip_step`, `tip` and `tip_vote` arrive in Phase 2 and 3 migrations,
-as in the original design §7):
+Phase 1 tables (Phase 2's are below; `tip` and `tip_vote` arrive with Phase 3):
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS postgis;
@@ -157,6 +156,7 @@ CREATE TABLE layout (
   sample_size  int  NOT NULL DEFAULT 0,
   version      int  NOT NULL DEFAULT 1,
   computed_at  timestamptz NOT NULL DEFAULT now(),
+  source       text NOT NULL DEFAULT 'seed' CHECK (source IN ('seed','learned')),  -- Phase 2
   PRIMARY KEY (scope, scope_id)
 );
 ```
@@ -173,7 +173,41 @@ CREATE TABLE layout_seed (
   ordering  text[] NOT NULL,
   PRIMARY KEY (scope, scope_id)
 );
+
+-- Phase 2: anonymous devices and their trips. Only sha256(token) is stored.
+CREATE TABLE device (
+  token_hash  bytea PRIMARY KEY CHECK (length(token_hash) = 32),
+  created_at  timestamptz NOT NULL,
+  expires_at  timestamptz NOT NULL                -- 90 days after created_at
+);
+CREATE TABLE trip (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  store_id        text NOT NULL REFERENCES store(id),
+  device_hash     bytea NOT NULL,                 -- no FK: trips are deleted by age
+  created_at      timestamptz NOT NULL,           -- server time; the phone sends none
+  day             date NOT NULL,                  -- upload date in Europe/London
+  client_version  text NOT NULL,
+  UNIQUE (device_hash, store_id, day)
+);
+CREATE TABLE trip_step (
+  trip_id      uuid NOT NULL REFERENCES trip(id) ON DELETE CASCADE,
+  position     int  NOT NULL,
+  category_id  text NOT NULL REFERENCES category(id),
+  seconds      int  NOT NULL CHECK (seconds BETWEEN 0 AND 7200),
+  PRIMARY KEY (trip_id, position)
+);
 ```
+
+**Learning (Phase 2).** `aisles-admin learn-layouts` runs nightly. It deletes expired devices
+and trips over 90 days old, then learns chains, chain formats and stores in that order, each
+starting from its parent's current order (`internal/learn`: pairwise votes weighted by age
+with a 60-day half-life, at most 3 trips' weight per device, a half-trip vote for the parent
+order, Copeland ranking; a refit is assumed when the last 14 days' trips, weighted the same
+way, mostly disagree, and then only they count). An order is published (`source 'learned'`)
+with at least 15 trips from 5 devices for a store, or 40 trips from 10 devices for a chain or
+format, and confidence 0.6 or more; its `version` moves only when the order changes. A
+learned row that falls below is withdrawn: the seed is restored, or the row deleted. National
+is never learned.
 
 ## 8. Store data (OpenStreetMap)
 
@@ -233,11 +267,17 @@ All responses are JSON. Errors look like `{"error": {"code": "invalid_cell", "me
 | `GET /v1/stores/search?q=…` | Up to 20 matches. A UK postcode is turned into a location with postcodes.io and gives the nearest stores; anything else is a trigram search over name, town and postcode. |
 | `GET /v1/stores/{id}` | One store. |
 | `GET /v1/layouts/{storeId}` | The best layout for the store, after fallback, with an `ETag`. `If-None-Match` gives `304`. |
-| `POST /v1/trips`, tips endpoints | Phase 2 and 3. |
+| `POST /v1/devices` | Phase 2. Registers an anonymous device: a random token, of which only the SHA-256 is stored; it expires after 90 days. 3 per IP, then one every 20 minutes. |
+| `DELETE /v1/devices/me` | Phase 2. Deletes the device and every trip it uploaded. |
+| `POST /v1/trips` | Phase 2. One shop's categories in tick order with seconds since the first tick. One per device, store and London day; 20 per device per day. |
+| Tips endpoints | Phase 3. |
 
 **Auth:** Phase 1 endpoints serve public, read-only data, so they have no auth and are
-rate-limited per client IP. Anonymous device tokens backed by Play Integrity and App Attest
-arrive with `POST /v1/trips` in Phase 2.
+rate-limited per client IP. `POST /v1/trips` and `DELETE /v1/devices/me` need
+`Authorization: Bearer <token>` from `POST /v1/devices`. Tokens are not yet backed by Play
+Integrity or App Attest (that needs the app-store setup); until then abuse is limited by the
+per-IP registration limit, one trip per shop per day, the per-device cap and the 5-device
+threshold.
 
 ## 10. Environments
 
@@ -287,14 +327,21 @@ arrive with `POST /v1/trips` in Phase 2.
   full URLs and caller IPs) is excluded from Cloud Logging for the project. Responses whose
   URL holds a location (`/v1/stores?cell=`, `/v1/stores/search`) are `Cache-Control: private`.
 - No accounts and no client identifiers in Phase 1.
-- Trips (Phase 2): opt-in, no item names, rotating hashed device id, deleted after 90 days.
+- Trips (Phase 2): opt-in in Sortie; a store id, category ids and seconds, with server time
+  only. No item names, no location, no client timestamp. The device id is a random token
+  stored only as its SHA-256; it expires after 90 days, so it rotates. Trips are deleted 90
+  days after upload, leaving only the published aggregate orders, each from at least 5
+  devices. `DELETE /v1/devices/me` deletes a device and its trips at once; trips sent under an
+  earlier, expired token can't be tied back to the phone and age out. See `docs/dpia.md`.
+- Request bodies and tokens are never logged or sent to Sentry.
 
 ## 13. Phases
 
 1. **Store directory + default layouts** (this plan): schema, store import, `/v1/stores*`,
    `/v1/layouts`, security middleware, deploy.
 2. **Crowd layouts:** device tokens, `POST /v1/trips`, the nightly `learn-layouts` job,
-   confidence and fallback. Sortie: upload trips, fetch layouts.
+   confidence and fallback. Server side done (`docs/plans/2026-12-15-phase2-crowd-layouts.md`);
+   attestation, deployment and the Sortie side (upload trips, fetch layouts) to come.
 3. **Aisle tips.**
 4. **Product:** public docs, API keys for other apps.
 

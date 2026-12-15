@@ -619,6 +619,7 @@ GitHub configuration:
 | `DATABASE_URL` | secret | both environments, same key | that branch's Neon **direct** connection string |
 | `CLOUD_RUN_SERVICE` | variable | both environments | `aisles-api-staging` / `aisles-api` |
 | `CLOUD_RUN_IMPORT_JOB` | variable | both environments | `aisles-import-staging` / `aisles-import` |
+| `CLOUD_RUN_LEARN_JOB` | variable | both environments | `aisles-learn-staging` / `aisles-learn` (Phase 2) |
 | `DB_SECRET_NAME` | variable | both environments | `aisles-database-url-staging` / `aisles-database-url-production` |
 | `SENTRY_DSN` | variable | both environments | from `sentry dsn list the-cheapest-pint/aisles-api` (Task 8a) |
 | `GCP_PROJECT_ID` | variable | repository | your project id |
@@ -652,6 +653,7 @@ gh secret set DATABASE_URL --env production -R SporadicLemon/aisles-api
   - the Workload Identity pool `github` and provider `aisles-api`, with the attribute condition `assertion.repository == 'SporadicLemon/aisles-api'`;
   - the `principalSet` binding that lets the provider act as the deploy account;
   - the Cloud Scheduler triggers for both import jobs, every Sunday at 03:00 (staging) and 04:00 (production) Europe/London.
+  - (Phase 2) the Cloud Scheduler triggers for both learn jobs, every night at 02:30 (staging) and 03:30 (production) Europe/London.
   - **the Cloud Run request-log exclusion (required before the first deploy; final review, Critical).** Cloud Run writes its own request log with the full URL (so every cell and postcode) and the caller's IP, outside the app's control. Exclude all of it from the `_Default` sink; the app's own request log (no query string, no IP) remains:
 
 ```bash
