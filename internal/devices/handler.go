@@ -3,15 +3,13 @@ package devices
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
 	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 )
-
-// issueRetryAfter matches the issue limiter main sets up: one token per IP every 20 minutes.
-const issueRetryAfter = "1200"
 
 type issued struct {
 	Token     string    `json:"token"`
@@ -24,7 +22,7 @@ func Register(mux *http.ServeMux, s *Service, issue *middleware.IPLimiter, trust
 	mux.HandleFunc("POST /v1/devices", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !issue.Allow(middleware.ClientKey(r, trustedHops)) {
-			w.Header().Set("Retry-After", issueRetryAfter)
+			w.Header().Set("Retry-After", strconv.Itoa(int(issue.RetryAfter().Seconds())))
 			httpjson.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many devices registered from here. Try again later.")
 			return
 		}

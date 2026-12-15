@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"log/slog"
+	"math"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -20,8 +21,8 @@ type bucket struct {
 	lastSeen time.Time
 }
 
-// IPLimiter is a token bucket per IP address. Buckets idle for more than 10 minutes are
-// forgotten, so memory stays bounded by the number of recent callers.
+// IPLimiter is a token bucket per IP address. Buckets idle for more than 10 minutes that
+// have refilled are forgotten, so memory stays bounded by the number of recent callers.
 type IPLimiter struct {
 	mu        sync.Mutex
 	rps       rate.Limit
@@ -49,7 +50,9 @@ func (l *IPLimiter) Allow(ip string) bool {
 	now := l.now()
 	if now.Sub(l.lastSweep) >= time.Minute {
 		for k, b := range l.buckets {
-			if now.Sub(b.lastSeen) > idleTimeout {
+			// A full bucket is the same as a new one, so forgetting it changes nothing. A
+			// bucket still refilling is kept, or a slow limiter would hand out fresh bursts.
+			if now.Sub(b.lastSeen) > idleTimeout && b.limiter.TokensAt(now) >= float64(l.burst) {
 				delete(l.buckets, k)
 			}
 		}
@@ -116,4 +119,10 @@ func forwardedEntries(r *http.Request) int {
 // addresses grouped by /64. Other per-client limits (issuing device tokens) use it too.
 func ClientKey(r *http.Request, trustedHops int) string {
 	return limitKey(ClientIP(r, trustedHops))
+}
+
+// RetryAfter is how long a refused caller waits for its next token: one token's refill
+// time, rounded up to whole seconds and never under one.
+func (l *IPLimiter) RetryAfter() time.Duration {
+	return max(time.Second, time.Duration(math.Ceil(1/float64(l.rps)))*time.Second)
 }

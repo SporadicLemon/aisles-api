@@ -103,6 +103,39 @@ func TestIPLimiterForgetsIdleIPs(t *testing.T) {
 	}
 }
 
+// A slow limiter (device registration: 3, then one per 20 minutes) must not hand an IP a
+// fresh burst just because it waited out the idle timeout.
+func TestIPLimiterKeepsAnIdleIPUntilItHasRefilled(t *testing.T) {
+	t.Parallel()
+	c := &clock{t: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)}
+	l := middleware.NewIPLimiter(1.0/1200, 3, c.now)
+	for range 3 {
+		l.Allow("1.1.1.1")
+	}
+	c.t = c.t.Add(11 * time.Minute)
+	l.Allow("2.2.2.2") // sweeps
+	if l.Allow("1.1.1.1") {
+		t.Fatal("allowed after 11 minutes: the empty bucket was forgotten")
+	}
+	c.t = c.t.Add(time.Hour + time.Minute)
+	l.Allow("2.2.2.2") // sweeps again: 1.1.1.1 is full now, so it may go
+	if l.Len() != 1 {
+		t.Fatalf("Len = %d, want 1: a refilled idle bucket should be forgotten", l.Len())
+	}
+}
+
+func TestIPLimiterRetryAfterIsOneTokensRefill(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		rps  float64
+		want time.Duration
+	}{{1.0 / 1200, 1200 * time.Second}, {10, time.Second}, {0.4, 3 * time.Second}} {
+		if got := middleware.NewIPLimiter(tc.rps, 1, time.Now).RetryAfter(); got != tc.want {
+			t.Errorf("rps %v: RetryAfter = %v, want %v", tc.rps, got, tc.want)
+		}
+	}
+}
+
 func TestRateLimitResponds429(t *testing.T) {
 	t.Parallel()
 	l := middleware.NewIPLimiter(1, 1, time.Now)

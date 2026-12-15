@@ -72,7 +72,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 			Stores:  storeService,
 			Layouts: layouts.NewService(pool, storeService),
 			Devices: devices.NewService(pool, time.Now, nil),
-			// Three registrations per IP, then one every 20 minutes (devices.issueRetryAfter).
+			// Three registrations per IP, then one every 20 minutes.
 			DeviceIssueLimiter: middleware.NewIPLimiter(1.0/1200, 3, time.Now),
 			Limiter:            middleware.NewIPLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, time.Now),
 			TrustedProxyHops:   cfg.TrustedProxyHops,

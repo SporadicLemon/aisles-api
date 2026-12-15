@@ -172,6 +172,17 @@ func TestIssueIsRateLimitedPerIP(t *testing.T) {
 	}
 }
 
+func TestIssueRetryAfterFollowsTheLimiter(t *testing.T) {
+	t.Parallel()
+	_, s, _ := newService(t)
+	h := mux(s, middleware.NewIPLimiter(1.0/600, 1, time.Now), nil)
+	call(t, h, http.MethodPost, "/v1/devices", "", "203.0.113.9")
+	rec := call(t, h, http.MethodPost, "/v1/devices", "", "203.0.113.9")
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "600" {
+		t.Fatalf("%d Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+}
+
 func TestDeviceResponseMatchesGolden(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
