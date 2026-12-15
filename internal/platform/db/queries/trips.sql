@@ -16,3 +16,7 @@ INSERT INTO trip_step (trip_id, position, category_id, seconds) VALUES (@trip_id
 
 -- name: DeleteDeviceTrips :exec
 DELETE FROM trip WHERE device_hash = @device_hash;
+
+-- name: LockActiveDevice :one
+-- Serialises a device's uploads against each other and against DELETE /v1/devices/me.
+SELECT token_hash FROM device WHERE token_hash = @token_hash AND expires_at > @now FOR UPDATE;

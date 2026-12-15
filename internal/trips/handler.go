@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/SporadicLemon/aisles-api/internal/devices"
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
@@ -44,8 +46,11 @@ func Register(mux *http.ServeMux, s *Service, d *devices.Service, l *slog.Logger
 			httpjson.Error(w, http.StatusNotFound, "store_not_found", "No store has that id.")
 		case errors.Is(err, ErrAlreadyRecorded):
 			httpjson.Error(w, http.StatusConflict, "trip_already_recorded", "This device already sent a trip for this store today.")
+		case errors.Is(err, devices.ErrInvalidToken):
+			w.Header().Set("WWW-Authenticate", `Bearer realm="aisles"`)
+			httpjson.Error(w, http.StatusUnauthorized, "invalid_token", "Register this device again: the token is missing, unknown or expired.")
 		case errors.Is(err, ErrDailyLimit):
-			w.Header().Set("Retry-After", "3600")
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(s.UntilNextDay().Seconds()))))
 			httpjson.Error(w, http.StatusTooManyRequests, "rate_limited", "This device has sent enough trips for today.")
 		default:
 			l.ErrorContext(r.Context(), "trip upload failed", slog.String("error", err.Error()))

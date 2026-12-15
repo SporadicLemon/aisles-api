@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -270,6 +271,72 @@ func TestDailyCapPerDevice(t *testing.T) {
 		if i == 20 && (rec.Code != http.StatusTooManyRequests || code(rec) != "rate_limited") {
 			t.Fatalf("21st trip: %d %s", rec.Code, rec.Body)
 		}
+	}
+}
+
+func addStores(t *testing.T, e *env, n int) []string {
+	t.Helper()
+	ids := make([]string, n)
+	for i := range n {
+		ids[i] = fmt.Sprintf("%08x-0000-5000-8000-000000000001", i+1)
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO store (id, chain_id, format, name, location, osm_ref, seen_at)
+			VALUES ($1, 'tesco', 'express', 'Tesco', ST_SetSRID(ST_MakePoint(0.1, 52.2), 4326)::geography, $2, now())`, ids[i], fmt.Sprintf("node/%d", 500+i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ids
+}
+
+// Parallel uploads must not get round the daily cap by all counting before any inserts.
+func TestDailyCapHoldsUnderParallelUploads(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	ids := addStores(t, e, 40)
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Go(func() { e.post(t, trip(id, validSteps)) })
+	}
+	wg.Wait()
+	if n := e.count(t, "trip"); n > trips.DailyLimit {
+		t.Fatalf("%d trips stored, cap is %d", n, trips.DailyLimit)
+	}
+}
+
+// An upload racing DELETE /v1/devices/me must not leave a trip behind.
+func TestDeleteMeLeavesNoTripWhenRacingUploads(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	ids := addStores(t, e, 15)
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Go(func() { e.post(t, trip(id, validSteps)) })
+	}
+	wg.Go(func() {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/v1/devices/me", nil)
+		req.Header.Set("Authorization", "Bearer "+e.token)
+		e.h.ServeHTTP(httptest.NewRecorder(), req)
+	})
+	wg.Wait()
+	if e.count(t, "device") != 0 || e.count(t, "trip") != 0 {
+		t.Fatalf("after the delete: %d devices, %d trips", e.count(t, "device"), e.count(t, "trip"))
+	}
+}
+
+func TestDailyCapRetryAfterIsLondonMidnight(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.clock.t = time.Date(2026, 12, 15, 22, 15, 0, 0, time.UTC) // 22:15 GMT
+	ids := addStores(t, e, trips.DailyLimit+1)
+	var rec *httptest.ResponseRecorder
+	for _, id := range ids {
+		rec = e.post(t, trip(id, validSteps))
+	}
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "6300" {
+		t.Fatalf("%d Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	e.clock.t = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Add(-90 * time.Minute) // 22:30
+	if rec := e.post(t, trip(ids[0], validSteps)); rec.Code != http.StatusAccepted {
+		t.Fatalf("new day: %d", rec.Code)
 	}
 }
 

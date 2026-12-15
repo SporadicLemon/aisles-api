@@ -72,6 +72,23 @@ type InsertTripStepsParams struct {
 	Seconds    int32
 }
 
+const lockActiveDevice = `-- name: LockActiveDevice :one
+SELECT token_hash FROM device WHERE token_hash = $1 AND expires_at > $2 FOR UPDATE
+`
+
+type LockActiveDeviceParams struct {
+	TokenHash []byte
+	Now       pgtype.Timestamptz
+}
+
+// Serialises a device's uploads against each other and against DELETE /v1/devices/me.
+func (q *Queries) LockActiveDevice(ctx context.Context, arg LockActiveDeviceParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, lockActiveDevice, arg.TokenHash, arg.Now)
+	var token_hash []byte
+	err := row.Scan(&token_hash)
+	return token_hash, err
+}
+
 const storeIsActive = `-- name: StoreIsActive :one
 SELECT EXISTS (SELECT 1 FROM store WHERE id = $1 AND active)
 `

@@ -89,11 +89,13 @@ func (s *Service) Lookup(ctx context.Context, token string) ([]byte, error) {
 func (s *Service) Delete(ctx context.Context, hash []byte) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
-		if err := q.DeleteDeviceTrips(ctx, hash); err != nil {
-			return fmt.Errorf("delete trips: %w", err)
-		}
+		// Device row first: deleting it waits for any upload holding its lock, so the trip
+		// delete below (a new snapshot under READ COMMITTED) sees that upload's trip.
 		if err := q.DeleteDevice(ctx, hash); err != nil {
 			return fmt.Errorf("delete device row: %w", err)
+		}
+		if err := q.DeleteDeviceTrips(ctx, hash); err != nil {
+			return fmt.Errorf("delete trips: %w", err)
 		}
 		return nil
 	})

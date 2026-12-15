@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SporadicLemon/aisles-api/internal/catalog"
+	"github.com/SporadicLemon/aisles-api/internal/devices"
 	"github.com/SporadicLemon/aisles-api/internal/platform/db/dbgen"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
 )
@@ -105,7 +106,8 @@ func NewService(pool *pgxpool.Pool, now func() time.Time) *Service {
 }
 
 // Record validates t and stores it for the device with hash device. Errors: *InvalidError,
-// stores.ErrNotFound (unknown or closed store), ErrAlreadyRecorded, ErrDailyLimit.
+// stores.ErrNotFound (unknown or closed store), ErrAlreadyRecorded, ErrDailyLimit,
+// devices.ErrInvalidToken (the device was deleted or expired meanwhile).
 func (s *Service) Record(ctx context.Context, device []byte, t Trip) error {
 	if err := t.Validate(); err != nil {
 		return err
@@ -116,6 +118,16 @@ func (s *Service) Record(ctx context.Context, device []byte, t Trip) error {
 
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
+		// Lock the device row first: parallel uploads then count one at a time, and an upload
+		// racing DELETE /v1/devices/me either finishes first (and its trip is deleted) or
+		// finds the device gone.
+		_, err := q.LockActiveDevice(ctx, dbgen.LockActiveDeviceParams{TokenHash: device, Now: pgtype.Timestamptz{Time: now, Valid: true}})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return devices.ErrInvalidToken
+		}
+		if err != nil {
+			return fmt.Errorf("lock device: %w", err)
+		}
 		active, err := q.StoreIsActive(ctx, t.StoreID)
 		if err != nil {
 			return fmt.Errorf("check store: %w", err)
@@ -156,6 +168,13 @@ func (s *Service) Record(ctx context.Context, device []byte, t Trip) error {
 		return fmt.Errorf("record trip: %w", err)
 	}
 	return nil
+}
+
+// UntilNextDay is how long until the daily limit resets: London midnight, at least a second.
+func (s *Service) UntilNextDay() time.Duration {
+	now := s.now().In(london)
+	y, m, d := now.Date()
+	return max(time.Second, time.Date(y, m, d+1, 0, 0, 0, 0, london).Sub(now))
 }
 
 func mustLondon() *time.Location {
