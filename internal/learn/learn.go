@@ -86,7 +86,7 @@ func Order(trips []Trip, prior []string, now time.Time, p Params) Result {
 		}
 	}
 	if len(recent) >= p.MinRecentTrips && countDevices(recent) >= p.MinRecentDevices &&
-		agreement(recent, full.Ordering, pos) < p.RefitAgreement {
+		agreement(recent, full.Ordering, pos, now, p) < p.RefitAgreement {
 		r := fit(recent, prior, now, p)
 		r.Refit = true
 		return r
@@ -187,20 +187,22 @@ func tripWeights(trips []trip, now time.Time, p Params) []float64 {
 	return weights
 }
 
-// agreement is the share of the trips' pairs, each trip counted equally, that ordering
-// puts the same way round. 1 when there are no pairs.
-func agreement(trips []trip, ordering []string, pos map[string]int) float64 {
+// agreement is the share of the trips' pair weight that ordering puts the same way round,
+// with trips weighted as in the fit (age, and the per-device cap), so one device cannot
+// fake a refit. 1 when there are no pairs.
+func agreement(trips []trip, ordering []string, pos map[string]int, now time.Time, p Params) float64 {
 	rank := make([]int, len(ordering))
 	for r, c := range ordering {
 		rank[pos[c]] = r
 	}
-	var agree, total int
-	for _, t := range trips {
+	weights := tripWeights(trips, now, p)
+	var agree, total float64
+	for i, t := range trips {
 		for x := range t.cats {
 			for y := x + 1; y < len(t.cats); y++ {
-				total++
+				total += weights[i]
 				if rank[t.cats[x]] < rank[t.cats[y]] {
-					agree++
+					agree += weights[i]
 				}
 			}
 		}
@@ -208,7 +210,7 @@ func agreement(trips []trip, ordering []string, pos map[string]int) float64 {
 	if total == 0 {
 		return 1
 	}
-	return float64(agree) / float64(total)
+	return agree / total
 }
 
 func countDevices(trips []trip) int {

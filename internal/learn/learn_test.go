@@ -73,6 +73,8 @@ func TestUnknownCategoryStepsIgnored(t *testing.T) {
 	for i := range 6 {
 		trips = append(trips, trip(string(rune('a'+i)), now, "pet", "made_up", "baby", "health_beauty", "household"))
 	}
+	// Three known categories and an unknown one: too short once the unknown is dropped.
+	trips = append(trips, trip("z", now, "pet", "made_up", "baby", "household"))
 	r := learn.Order(trips, prior, now, learn.Defaults)
 	if r.Trips != 6 || slices.Contains(r.Ordering, "made_up") || slices.Index(r.Ordering, "pet") > slices.Index(r.Ordering, "household") {
 		t.Fatalf("%+v", r)
@@ -94,9 +96,11 @@ func TestOneDeviceIsCapped(t *testing.T) {
 	truth := shuffled(6)
 	trips := Prefix(Synth(Reverse(truth), 50, 1, 0, rng(7), now, 5*day), "spam-")
 	trips = append(trips, Prefix(Synth(truth, 10, 10, 0, rng(8), now, 5*day), "honest-")...)
-	r := learn.Order(trips, prior, now, learn.Defaults)
-	if Kendall(r.Ordering, truth) >= Kendall(r.Ordering, Reverse(truth)) {
-		t.Fatalf("the spamming device won: %v", r.Ordering)
+	// Measured: cap 1 -> 11 swaps from the truth, 3 -> 43, 6 -> 61, 10 -> 103, none -> 153.
+	// Ten one-off honest trips leave many pairs with one vote or none, so even a capped
+	// spammer decides some; 50 fails any cap of 6 or more.
+	if d := Kendall(learn.Order(trips, prior, now, learn.Defaults).Ordering, truth); d > 50 {
+		t.Fatalf("the spamming device moved the order %d swaps from the truth", d)
 	}
 }
 
@@ -113,7 +117,9 @@ func TestOldTripsFade(t *testing.T) {
 
 func TestRefitTakesOverQuickly(t *testing.T) {
 	t.Parallel()
-	a, b := shuffled(13), shuffled(14)
+	a := shuffled(13)
+	b := Reverse(a) // a refit that moves most aisles; an unrelated shuffle agrees with A by chance half the time
+	b[0], b[5] = b[5], b[0]
 	// A over the 15–60 days before now; the shop is refitted to B ten days ago.
 	trips := Prefix(Synth(a, 40, 10, 0.1, rng(15), now.Add(-15*day), 45*day), "a-")
 	trips = append(trips, Prefix(Synth(b, 8, 4, 0.1, rng(16), now, 10*day), "b-")...)
@@ -123,6 +129,21 @@ func TestRefitTakesOverQuickly(t *testing.T) {
 	toA, toB := Kendall(r.Ordering, a), Kendall(r.Ordering, b)
 	if !r.Refit || toB > 8 || toB*4 > toA || r.Trips != 8 || r.Devices != 4 {
 		t.Fatalf("refit %v trips %d devices %d distance to A %d, to B %d", r.Refit, r.Trips, r.Devices, toA, toB)
+	}
+}
+
+// One device spamming a contrary order, helped by two one-trip devices, must not count as a
+// refit: the refit check honours the per-device cap like the fit does.
+func TestSpammerCannotForceARefit(t *testing.T) {
+	t.Parallel()
+	a := shuffled(22)
+	trips := Prefix(Synth(a, 40, 10, 0.1, rng(23), now.Add(-15*day), 45*day), "old-")
+	trips = append(trips, Prefix(Synth(a, 8, 4, 0.1, rng(24), now, 10*day), "recent-")...)
+	trips = append(trips, Prefix(Synth(Reverse(a), 50, 1, 0, rng(25), now, 10*day), "spam-")...)
+	trips = append(trips, Prefix(Synth(Reverse(a), 2, 2, 0, rng(26), now, 10*day), "sybil-")...)
+	r := learn.Order(trips, prior, now, learn.Defaults)
+	if r.Refit || Kendall(r.Ordering, a) > 4 {
+		t.Fatalf("refit %v, distance to A %d", r.Refit, Kendall(r.Ordering, a))
 	}
 }
 
