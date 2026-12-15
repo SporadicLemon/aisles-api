@@ -33,7 +33,8 @@ SELECT scope, scope_id, ordering FROM layout_seed WHERE scope = 'chain'
 ON CONFLICT (scope, scope_id) DO NOTHING;
 
 -- +goose Down
+-- Removes only chain rows that are still the untouched seed; hand-added or learned rows stay.
 DELETE FROM layout l USING layout_seed s
 WHERE l.scope = s.scope AND l.scope_id = s.scope_id AND s.scope = 'chain'
-  AND l.ordering = s.ordering;
+  AND l.ordering = s.ordering AND l.sample_size = 0 AND l.confidence IS NULL;
 DROP TABLE layout_seed;

@@ -51,7 +51,7 @@ func TestMigrationRewritesStoreIDsAsUUIDv5(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT scope_id FROM layout WHERE scope = 'store'").Scan(&layoutID); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, "SELECT scope_id FROM layout WHERE scope = 'chain'").Scan(&chainLayoutID); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT scope_id FROM layout WHERE scope = 'chain' AND scope_id = 'aldi' AND ordering = '{produce}'").Scan(&chainLayoutID); err != nil {
 		t.Fatal(err)
 	}
 	if storeID != want || layoutID != want || chainLayoutID != "aldi" {
