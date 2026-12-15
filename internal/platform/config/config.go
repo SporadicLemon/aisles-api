@@ -33,6 +33,9 @@ type Config struct {
 	// ImportSchedule is the crontab (Europe/London) the store import runs on. When set
 	// with SentryDSN, aisles-admin import-stores reports Sentry Crons check-ins.
 	ImportSchedule string
+	// LearnSchedule is the crontab (Europe/London) the nightly learn-layouts job runs on.
+	// When set with SentryDSN, aisles-admin learn-layouts reports Sentry Crons check-ins.
+	LearnSchedule string
 }
 
 // Load builds a Config from getenv (usually os.Getenv), applying defaults and checking
@@ -109,6 +112,11 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.ImportSchedule = strings.TrimSpace(getenv("IMPORT_SCHEDULE"))
 	if f := strings.Fields(cfg.ImportSchedule); cfg.ImportSchedule != "" && len(f) != 5 {
 		errs = append(errs, fmt.Errorf("IMPORT_SCHEDULE must be a five-field crontab such as \"0 4 * * 0\", got %q", cfg.ImportSchedule))
+	}
+
+	cfg.LearnSchedule = strings.TrimSpace(getenv("LEARN_SCHEDULE"))
+	if f := strings.Fields(cfg.LearnSchedule); cfg.LearnSchedule != "" && len(f) != 5 {
+		errs = append(errs, fmt.Errorf("LEARN_SCHEDULE must be a five-field crontab such as \"30 3 * * *\", got %q", cfg.LearnSchedule))
 	}
 
 	if err := errors.Join(errs...); err != nil {

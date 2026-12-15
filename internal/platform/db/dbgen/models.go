@@ -33,6 +33,7 @@ type Layout struct {
 	SampleSize int32
 	Version    int32
 	ComputedAt pgtype.Timestamptz
+	Source     string
 }
 
 type LayoutSeed struct {

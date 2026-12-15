@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/SporadicLemon/aisles-api/internal/importer"
+	"github.com/SporadicLemon/aisles-api/internal/learn"
+	"github.com/SporadicLemon/aisles-api/internal/learnjob"
 	"github.com/SporadicLemon/aisles-api/internal/platform/config"
 	"github.com/SporadicLemon/aisles-api/internal/platform/db"
 	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
@@ -25,6 +27,7 @@ const usage = `usage: aisles-admin <command>
 commands:
   migrate         apply database migrations
   import-stores   import UK stores from OpenStreetMap (Overpass)
+  learn-layouts   learn walking orders from uploaded trips; delete expired data
 `
 
 // Set at build time via -ldflags; it names the release in Sentry.
@@ -46,7 +49,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, getenv func(string) string, out io.Writer) error {
-	if len(args) != 1 || (args[0] != "migrate" && args[0] != "import-stores") {
+	if len(args) != 1 || (args[0] != "migrate" && args[0] != "import-stores" && args[0] != "learn-layouts") {
 		_, _ = fmt.Fprint(out, usage)
 		return errUsage
 	}
@@ -68,6 +71,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		log.InfoContext(ctx, "migrations applied")
 		return nil
+	case "learn-layouts":
+		err := observability.WithCheckIn("layout-learn-"+cfg.SentryEnvironment, cfg.LearnSchedule, func() error {
+			return learnLayouts(ctx, cfg, log)
+		})
+		observability.CaptureError(ctx, err)
+		return err
 	default: // import-stores
 		err := observability.WithCheckIn("store-import-"+cfg.SentryEnvironment, cfg.ImportSchedule, func() error {
 			return importStores(ctx, cfg, log)
@@ -75,6 +84,21 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		observability.CaptureError(ctx, err)
 		return err
 	}
+}
+
+func learnLayouts(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	res, err := learnjob.Run(ctx, pool, time.Now(), learn.Defaults)
+	if err != nil {
+		return fmt.Errorf("learn layouts: %w", err)
+	}
+	b, _ := json.Marshal(res)
+	log.InfoContext(ctx, "layouts learned", slog.String("result", string(b)))
+	return nil
 }
 
 func importStores(ctx context.Context, cfg config.Config, log *slog.Logger) error {

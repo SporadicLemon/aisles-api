@@ -83,12 +83,13 @@ func TestLoadSentry(t *testing.T) {
 		"SENTRY_DSN":         " https://k@o1.ingest.sentry.io/2 ",
 		"SENTRY_ENVIRONMENT": "production",
 		"IMPORT_SCHEDULE":    "0 4 * * 0",
+		"LEARN_SCHEDULE":     " 30 3 * * * ",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 	if cfg.SentryDSN != "https://k@o1.ingest.sentry.io/2" || cfg.SentryEnvironment != "production" ||
-		cfg.SentryTracesSampleRate != 0.1 || cfg.ImportSchedule != "0 4 * * 0" {
+		cfg.SentryTracesSampleRate != 0.1 || cfg.ImportSchedule != "0 4 * * 0" || cfg.LearnSchedule != "30 3 * * *" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 
@@ -101,6 +102,7 @@ func TestLoadSentry(t *testing.T) {
 		{"DATABASE_URL": "x", "SENTRY_TRACES_SAMPLE_RATE": "1.5"},
 		{"DATABASE_URL": "x", "SENTRY_TRACES_SAMPLE_RATE": "lots"},
 		{"DATABASE_URL": "x", "IMPORT_SCHEDULE": "weekly"},
+		{"DATABASE_URL": "x", "LEARN_SCHEDULE": "nightly"},
 	} {
 		if _, err := Load(env(vars)); err == nil {
 			t.Errorf("Load(%v): want an error", vars)

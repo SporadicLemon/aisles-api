@@ -69,6 +69,10 @@ migrate: ## Apply migrations to DATABASE_URL
 import: ## Import UK stores from OpenStreetMap into DATABASE_URL (takes a few minutes)
 	go run ./cmd/aisles-admin import-stores
 
+.PHONY: learn
+learn: ## Learn layouts from uploaded trips in DATABASE_URL (what the nightly job runs)
+	go run ./cmd/aisles-admin learn-layouts
+
 .PHONY: sqlc-diff
 sqlc-diff: ## Fail if the generated SQL code is stale
 	go tool sqlc diff

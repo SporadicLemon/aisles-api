@@ -39,6 +39,18 @@ func TestMigrateRuns(t *testing.T) {
 	}
 }
 
+func TestLearnLayoutsRunsAndLogsItsResult(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"learn-layouts"}, env(map[string]string{"DATABASE_URL": pool.Config().ConnString()}), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "layouts learned") || !strings.Contains(out.String(), `\"published\"`) {
+		t.Fatalf("log: %s", out.String())
+	}
+}
+
 func TestSkippedDeactivationIsAnError(t *testing.T) {
 	t.Parallel()
 	if err := importResultError(importer.Result{Kept: 10, Skipped: true}); err == nil {
