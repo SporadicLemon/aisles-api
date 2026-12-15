@@ -24,6 +24,9 @@ const geohashAlphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
 // idPattern is a lower-case, hyphenated UUIDv5 (RFC 9562 variant), as importer.StoreID makes.
 var idPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
+// ValidID reports whether id has the shape of a store id. It doesn't check the store exists.
+func ValidID(id string) bool { return idPattern.MatchString(id) }
+
 // Service reads stores from Postgres.
 type Service struct {
 	q         *dbgen.Queries

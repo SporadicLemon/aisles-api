@@ -16,6 +16,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
 	"github.com/SporadicLemon/aisles-api/internal/platform/observability"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
+	"github.com/SporadicLemon/aisles-api/internal/trips"
 )
 
 // maxBody is the largest request body accepted. A trip is well under 2 KB.
@@ -29,6 +30,7 @@ type Deps struct {
 	Stores  *stores.Service
 	Layouts *layouts.Service
 	Devices *devices.Service
+	Trips   *trips.Service // needs Devices
 	// DeviceIssueLimiter limits POST /v1/devices per IP on top of Limiter. Required with Devices.
 	DeviceIssueLimiter *middleware.IPLimiter
 	Limiter            *middleware.IPLimiter
@@ -64,6 +66,9 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.Devices != nil {
 		devices.Register(mux, d.Devices, d.DeviceIssueLimiter, d.TrustedProxyHops, d.Logger)
+		if d.Trips != nil {
+			trips.Register(mux, d.Trips, d.Devices, d.Logger)
+		}
 	}
 
 	return middleware.Chain(jsonErrors(mux),

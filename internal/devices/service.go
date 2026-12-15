@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -44,10 +45,6 @@ func NewService(pool *pgxpool.Pool, now func() time.Time, random io.Reader) *Ser
 	}
 	return &Service{pool: pool, now: now, random: random}
 }
-
-// Pool is the database the service writes to; trips use it to delete a device's trips
-// in the same transaction.
-func (s *Service) Pool() *pgxpool.Pool { return s.pool }
 
 // Issue creates a device and returns its token and expiry. Only the token's hash is stored.
 func (s *Service) Issue(ctx context.Context) (token string, expiresAt time.Time, err error) {
@@ -88,9 +85,19 @@ func (s *Service) Lookup(ctx context.Context, token string) ([]byte, error) {
 	return hash, nil
 }
 
-// Delete removes the device. Trips are deleted with it by the trips package's handler.
+// Delete removes the device and every trip it uploaded, in one transaction.
 func (s *Service) Delete(ctx context.Context, hash []byte) error {
-	if err := dbgen.New(s.pool).DeleteDevice(ctx, hash); err != nil {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbgen.New(tx)
+		if err := q.DeleteDeviceTrips(ctx, hash); err != nil {
+			return fmt.Errorf("delete trips: %w", err)
+		}
+		if err := q.DeleteDevice(ctx, hash); err != nil {
+			return fmt.Errorf("delete device row: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("delete device: %w", err)
 	}
 	return nil

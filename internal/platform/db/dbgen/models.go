@@ -55,3 +55,19 @@ type Store struct {
 	SeenAt     pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
 }
+
+type Trip struct {
+	ID            pgtype.UUID
+	StoreID       string
+	DeviceHash    []byte
+	CreatedAt     pgtype.Timestamptz
+	Day           pgtype.Date
+	ClientVersion string
+}
+
+type TripStep struct {
+	TripID     pgtype.UUID
+	Position   int32
+	CategoryID string
+	Seconds    int32
+}

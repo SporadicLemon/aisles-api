@@ -24,6 +24,7 @@ tags:
   - name: stores
   - name: layouts
   - name: devices
+  - name: trips
   - name: health
 
 paths:
@@ -184,6 +185,57 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/InternalError"}
 
+  /v1/trips:
+    post:
+      tags: [trips]
+      operationId: uploadTrip
+      summary: Upload one shop's tick order
+      description: |
+        The order this device ticked categories in at one store, with seconds since the first
+        tick. No item names, no location and no client time: the server records the upload
+        time. One trip per device, store and London day; at most 20 per device per day.
+        Trips are deleted 90 days after upload.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Trip"}
+      responses:
+        "202":
+          description: Stored for the nightly learning job. Never cached.
+          headers:
+            Cache-Control: {schema: {type: string, example: "no-store"}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: {type: string, enum: [accepted]}
+        "400":
+          description: The trip breaks a rule; the message names which.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: invalid_trip, message: "steps[1].category appears twice."}}
+        "401": {$ref: "#/components/responses/InvalidToken"}
+        "404": {$ref: "#/components/responses/StoreNotFound"}
+        "409":
+          description: This device already sent a trip for this store today (London time).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: trip_already_recorded, message: "This device already sent a trip for this store today."}}
+        "413":
+          description: The body is over 64 KB.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+
   /healthz:
     get:
       tags: [health]
@@ -336,6 +388,26 @@ components:
         token: {type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "Send as Authorization: Bearer <token>. Keep it on the device."}
         expires_at: {type: string, format: date-time, example: "2027-03-15T10:00:00Z"}
 
+    Trip:
+      type: object
+      required: [store_id, client_version, steps]
+      additionalProperties: false
+      properties:
+        store_id: {$ref: "#/components/schemas/StoreID"}
+        client_version: {type: string, minLength: 1, maxLength: 40, pattern: "^[\\x20-\\x7E]+$", example: "sortie-android/2.3.0"}
+        steps:
+          type: array
+          minItems: 2
+          maxItems: 18
+          description: Distinct categories in the order they were first ticked. The first has seconds 0; seconds never go down.
+          items:
+            type: object
+            required: [category, seconds]
+            additionalProperties: false
+            properties:
+              category: {$ref: "#/components/schemas/CategoryID"}
+              seconds: {type: integer, minimum: 0, maximum: 7200}
+
     Error:
       type: object
       required: [error]
@@ -351,7 +423,7 @@ components:
               description: Stable, for code to switch on.
               enum: [invalid_cell, invalid_id, invalid_query, store_not_found, postcode_not_found,
                      lookup_unavailable, rate_limited, not_found, method_not_allowed, not_ready, internal_error,
-                     invalid_token]
+                     invalid_token, invalid_trip, trip_already_recorded]
             message:
               type: string
               description: A sentence for people. May change.

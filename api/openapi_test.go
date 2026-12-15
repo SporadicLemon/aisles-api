@@ -23,6 +23,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
 	"github.com/SporadicLemon/aisles-api/internal/server"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
+	"github.com/SporadicLemon/aisles-api/internal/trips"
 )
 
 func load(t *testing.T) (*openapi3.T, routers.Router) {
@@ -107,6 +108,7 @@ func TestEveryDocumentedPathIsARoute(t *testing.T) {
 		Stores:  storeService,
 		Layouts: layouts.NewService(nil, storeService),
 		Devices: devices.NewService(nil, time.Now, nil),
+		Trips:   trips.NewService(nil, time.Now),
 		// Burst 0: every registration is refused, so no database is needed.
 		DeviceIssueLimiter: middleware.NewIPLimiter(1, 0, time.Now),
 		Limiter:            middleware.NewIPLimiter(1000, 1000, time.Now),
@@ -122,6 +124,7 @@ func TestEveryDocumentedPathIsARoute(t *testing.T) {
 		"/v1/layouts/{storeId}": get("/v1/layouts/nope"),
 		"/v1/devices":           {http.MethodPost, "/v1/devices"},      // limiter: 429
 		"/v1/devices/me":        {http.MethodDelete, "/v1/devices/me"}, // no token: 401
+		"/v1/trips":             {http.MethodPost, "/v1/trips"},        // no token: 401
 	}
 	for p := range doc.Paths.Map() {
 		req, ok := requests[p]
@@ -143,12 +146,36 @@ func TestEveryDocumentedPathIsARoute(t *testing.T) {
 	}
 }
 
+// TestTripExampleMatchesTheSpec checks the request body the trips tests send is one the
+// spec accepts, so the spec and the server agree on what a trip is.
+func TestTripExampleMatchesTheSpec(t *testing.T) {
+	t.Parallel()
+	_, router := load(t)
+	body, err := os.ReadFile("../internal/trips/testdata/trip_request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost/v1/trips", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	route, params, err := router.FindRoute(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := &openapi3filter.RequestValidationInput{
+		Request: req, PathParams: params, Route: route,
+		Options: &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
+	}
+	if err := openapi3filter.ValidateRequest(t.Context(), in); err != nil {
+		t.Fatalf("trip_request.json does not match the spec: %v", err)
+	}
+}
+
 func TestErrorCodesAreDocumented(t *testing.T) {
 	t.Parallel()
 	for _, code := range []string{
 		"invalid_cell", "invalid_id", "invalid_query", "store_not_found", "postcode_not_found",
 		"lookup_unavailable", "rate_limited", "not_found", "method_not_allowed", "not_ready", "internal_error",
-		"invalid_token",
+		"invalid_token", "invalid_trip", "trip_already_recorded",
 	} {
 		if !strings.Contains(string(api.Spec), code) {
 			t.Errorf("error code %s is not in the spec", code)

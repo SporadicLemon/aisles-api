@@ -77,6 +77,13 @@ POST {{host}}/v1/devices
 ### Errors: no token (401 invalid_token)
 DELETE {{host}}/v1/devices/me
 
+### Upload a trip for {{storeId}} (202; a second one today gives 409). Needs {{deviceToken}}: run "Register this device" first
+POST {{host}}/v1/trips
+Authorization: Bearer {{deviceToken}}
+Content-Type: application/json
+
+{"store_id":"{{storeId}}","client_version":"api.http","steps":[{"category":"produce","seconds":0},{"category":"bakery","seconds":95},{"category":"chilled_dairy","seconds":240},{"category":"frozen","seconds":600}]}
+
 ### Forget this device and its trips (run last: the token stops working)
 DELETE {{host}}/v1/devices/me
 Authorization: Bearer {{deviceToken}}
