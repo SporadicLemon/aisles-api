@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/SporadicLemon/aisles-api/internal/devices"
 	"github.com/SporadicLemon/aisles-api/internal/layouts"
 	"github.com/SporadicLemon/aisles-api/internal/platform/httpjson"
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
@@ -17,19 +18,22 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/stores"
 )
 
-// maxBody is the largest request body accepted. Phase 1 has no request bodies at all.
+// maxBody is the largest request body accepted. A trip is well under 2 KB.
 const maxBody = 64 << 10
 
 // Deps is everything the router needs. Nil services leave their routes out.
 type Deps struct {
-	Version          string
-	Logger           *slog.Logger
-	Pool             *pgxpool.Pool // nil: /readyz reports 503
-	Stores           *stores.Service
-	Layouts          *layouts.Service
-	Limiter          *middleware.IPLimiter
-	TrustedProxyHops int
-	CORSAllowOrigin  string // empty: no CORS headers
+	Version string
+	Logger  *slog.Logger
+	Pool    *pgxpool.Pool // nil: /readyz reports 503
+	Stores  *stores.Service
+	Layouts *layouts.Service
+	Devices *devices.Service
+	// DeviceIssueLimiter limits POST /v1/devices per IP on top of Limiter. Required with Devices.
+	DeviceIssueLimiter *middleware.IPLimiter
+	Limiter            *middleware.IPLimiter
+	TrustedProxyHops   int
+	CORSAllowOrigin    string // empty: no CORS headers
 }
 
 // NewRouter returns the root HTTP handler.
@@ -57,6 +61,9 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.Layouts != nil {
 		layouts.Register(mux, d.Layouts, d.Logger)
+	}
+	if d.Devices != nil {
+		devices.Register(mux, d.Devices, d.DeviceIssueLimiter, d.TrustedProxyHops, d.Logger)
 	}
 
 	return middleware.Chain(jsonErrors(mux),

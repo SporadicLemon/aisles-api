@@ -19,6 +19,12 @@ type Chain struct {
 	Name string
 }
 
+type Device struct {
+	TokenHash []byte
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+}
+
 type Layout struct {
 	Scope      string
 	ScopeID    string

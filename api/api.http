@@ -65,3 +65,18 @@ GET {{host}}/v1/stores/search?q=ZZ9%209ZZ
 
 ### Errors: unknown route (404 not_found)
 GET {{host}}/v1/nothing-here
+
+### Register this device: saves {{deviceToken}} for the requests below (Phase 2)
+POST {{host}}/v1/devices
+
+> {%
+    client.test("201 with a token", () => client.assert(response.status === 201 && response.body.token.length === 43, "status " + response.status));
+    client.global.set("deviceToken", response.body.token);
+%}
+
+### Errors: no token (401 invalid_token)
+DELETE {{host}}/v1/devices/me
+
+### Forget this device and its trips (run last: the token stops working)
+DELETE {{host}}/v1/devices/me
+Authorization: Bearer {{deviceToken}}

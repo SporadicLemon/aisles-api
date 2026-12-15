@@ -111,3 +111,9 @@ func forwardedEntries(r *http.Request) int {
 	}
 	return n
 }
+
+// ClientKey is the key RateLimit buckets a request under: the client IP, with IPv6
+// addresses grouped by /64. Other per-client limits (issuing device tokens) use it too.
+func ClientKey(r *http.Request, trustedHops int) string {
+	return limitKey(ClientIP(r, trustedHops))
+}

@@ -23,6 +23,7 @@ servers:
 tags:
   - name: stores
   - name: layouts
+  - name: devices
   - name: health
 
 paths:
@@ -149,6 +150,40 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/InternalError"}
 
+  /v1/devices:
+    post:
+      tags: [devices]
+      operationId: registerDevice
+      summary: Register an anonymous device
+      description: |
+        Returns a new token for uploading trips. The server keeps only its SHA-256. Tokens
+        expire after 90 days; register again then. No body is needed. Limited to 3
+        registrations per IP (IPv6 per /64), then one every 20 minutes.
+      responses:
+        "201":
+          description: A new token. Never cached.
+          headers:
+            Cache-Control: {schema: {type: string, example: "no-store"}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Device"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+
+  /v1/devices/me:
+    delete:
+      tags: [devices]
+      operationId: deleteDevice
+      summary: Forget this device
+      description: Deletes the device and every trip it uploaded. The token stops working.
+      security: [{bearerAuth: []}]
+      responses:
+        "204":
+          description: Deleted.
+        "401": {$ref: "#/components/responses/InvalidToken"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+
   /healthz:
     get:
       tags: [health]
@@ -194,6 +229,12 @@ paths:
               example: {error: {code: not_ready, message: "The database is unreachable."}}
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: A token from POST /v1/devices.
+
   parameters:
     StoreID:
       name: id
@@ -287,6 +328,14 @@ components:
         sample_size: {type: integer, minimum: 0}
         version: {type: integer, minimum: 1}
 
+    Device:
+      type: object
+      required: [token, expires_at]
+      additionalProperties: false
+      properties:
+        token: {type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "Send as Authorization: Bearer <token>. Keep it on the device."}
+        expires_at: {type: string, format: date-time, example: "2027-03-15T10:00:00Z"}
+
     Error:
       type: object
       required: [error]
@@ -301,7 +350,8 @@ components:
               type: string
               description: Stable, for code to switch on.
               enum: [invalid_cell, invalid_id, invalid_query, store_not_found, postcode_not_found,
-                     lookup_unavailable, rate_limited, not_found, method_not_allowed, not_ready, internal_error]
+                     lookup_unavailable, rate_limited, not_found, method_not_allowed, not_ready, internal_error,
+                     invalid_token]
             message:
               type: string
               description: A sentence for people. May change.
@@ -339,6 +389,14 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
           example: {error: {code: rate_limited, message: "Too many requests. Try again in a moment."}}
+    InvalidToken:
+      description: The Authorization header has no token, or the token is unknown or expired. Register again.
+      headers:
+        WWW-Authenticate: {schema: {type: string, example: 'Bearer realm="aisles"'}}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: invalid_token, message: "Register this device again: the token is missing, unknown or expired."}}
     InternalError:
       description: Something went wrong on the server. The cause is logged, never returned.
       content:
