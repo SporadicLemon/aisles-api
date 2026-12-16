@@ -66,7 +66,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, now time.Time, p learn.Params)
 	if !locked {
 		return res, ErrAlreadyRunning
 	}
-	defer func() { _ = q.UnlockLearn(context.WithoutCancel(ctx)) }()
+	defer func() {
+		// A connection still holding the lock must not go back to the pool.
+		if unlocked, err := q.UnlockLearn(context.WithoutCancel(ctx)); err != nil || !unlocked {
+			_ = conn.Hijack().Close(context.WithoutCancel(ctx))
+		}
+	}()
 
 	ts := pgtype.Timestamptz{Time: now, Valid: true}
 	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
@@ -201,13 +206,17 @@ func (s *state) publish(ctx context.Context, q *dbgen.Queries, scope string, gro
 		if r.Trips < th.Trips || r.Devices < th.Devices || r.Confidence < th.Confidence {
 			continue
 		}
-		if err := q.UpsertLearnedLayout(ctx, dbgen.UpsertLearnedLayoutParams{
+		n, err := q.UpsertLearnedLayout(ctx, dbgen.UpsertLearnedLayoutParams{
 			Scope: scope, ScopeID: id, Ordering: r.Ordering,
 			Confidence: pgtype.Float4{Float32: float32(r.Confidence), Valid: true},
 			SampleSize: int32(min(r.Trips, 1<<31-1)), //nolint:gosec // bounded above
 			Now:        ts,
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("publish %s %s: %w", scope, id, err)
+		}
+		if n == 0 {
+			continue // a hand-made row: it stays, and stays the children's prior
 		}
 		k := key{scope, id}
 		s.layouts[k], s.learned[k], published[id] = r.Ordering, true, true

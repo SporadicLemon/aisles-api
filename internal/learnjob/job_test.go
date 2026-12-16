@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SporadicLemon/aisles-api/internal/devices"
@@ -263,5 +264,95 @@ func TestConcurrentRunsDoNotOverlap(t *testing.T) {
 	}
 	if count(t, pool, "SELECT count(*) FROM trip") != 1 {
 		t.Fatal("the second run wrote")
+	}
+}
+
+func TestHandMadeLayoutIsNeverOverwritten(t *testing.T) {
+	t.Parallel()
+	pool := setup(t)
+	hand := learntest.Reverse(truth)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO layout (scope, scope_id, ordering) VALUES ('store', $1, $2)`, aldiStore, hand); err != nil {
+		t.Fatal(err)
+	}
+	record(t, pool, aldiStore, truth, 20, 6, now.Add(-5*day))
+	res := run(t, pool, now)
+	r, ok := layout(t, pool, "store", aldiStore)
+	if !ok || r.source != "seed" || !slices.Equal(r.ordering, hand) || res.Published["store"] != 0 {
+		t.Fatalf("hand-made row %+v %v, result %+v", r, ok, res)
+	}
+	run(t, pool, now.Add(91*day))
+	if r, ok := layout(t, pool, "store", aldiStore); !ok || !slices.Equal(r.ordering, hand) {
+		t.Fatal("hand-made row deleted when data aged out")
+	}
+}
+
+func TestTooFewDevicesIsNotPublished(t *testing.T) {
+	t.Parallel()
+	pool := setup(t)
+	record(t, pool, aldiStore, truth, 20, 4, now.Add(-5*day)) // 20 trips, but 4 devices < 5
+	if res := run(t, pool, now); res.Published["store"] != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestLowConfidenceIsNotPublished(t *testing.T) {
+	t.Parallel()
+	pool := setup(t)
+	// Half the shoppers walk one way round, half the other: plenty of trips, no agreement.
+	record(t, pool, aldiStore, truth, 12, 6, now.Add(-5*day))
+	record(t, pool, aldiStore, learntest.Reverse(truth), 12, 6, now.Add(-5*day))
+	if res := run(t, pool, now); res.Published["store"] != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// A store starts from its chain's order: categories its trips never visit keep the Lidl
+// seed's order (bakery before produce), not the national one (produce first).
+func TestStoreLearnsFromItsChainsOrder(t *testing.T) {
+	t.Parallel()
+	pool := setup(t)
+	var visited []string
+	for _, c := range truth {
+		if c != "bakery" && c != "produce" {
+			visited = append(visited, c)
+		}
+	}
+	record(t, pool, lidlStore, visited, 20, 6, now.Add(-5*day))
+	run(t, pool, now)
+	r, ok := layout(t, pool, "store", lidlStore)
+	if !ok || slices.Index(r.ordering, "bakery") > slices.Index(r.ordering, "produce") {
+		t.Fatalf("store row %+v %v", r, ok)
+	}
+}
+
+// A refit on too little recent data withdraws the store's order (back to the chain's)
+// rather than publishing a handful of devices' order.
+func TestRefitOnThinDataWithdraws(t *testing.T) {
+	t.Parallel()
+	pool := setup(t)
+	record(t, pool, aldiStore, truth, 20, 6, now.Add(-40*day))
+	run(t, pool, now.Add(-20*day))
+	if _, ok := layout(t, pool, "store", aldiStore); !ok {
+		t.Fatal("not published")
+	}
+	record(t, pool, aldiStore, learntest.Reverse(truth), 6, 3, now.Add(-5*day))
+	res := run(t, pool, now)
+	if _, ok := layout(t, pool, "store", aldiStore); ok || res.Withdrawn["store"] != 1 {
+		t.Fatalf("store row kept after a thin refit: %+v", res)
+	}
+}
+
+func TestLockIsReleased(t *testing.T) {
+	t.Parallel()
+	pool := setup(t)
+	run(t, pool, now)
+	conn, err := pgx.Connect(t.Context(), pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(t.Context()) }()
+	var got bool
+	if err := conn.QueryRow(t.Context(), "SELECT pg_try_advisory_lock(7340118)").Scan(&got); err != nil || !got {
+		t.Fatalf("lock still held after Run: %v %v", got, err)
 	}
 }

@@ -196,16 +196,18 @@ func (q *Queries) TryLockLearn(ctx context.Context) (bool, error) {
 	return pg_try_advisory_lock, err
 }
 
-const unlockLearn = `-- name: UnlockLearn :exec
+const unlockLearn = `-- name: UnlockLearn :one
 SELECT pg_advisory_unlock(7340118)
 `
 
-func (q *Queries) UnlockLearn(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, unlockLearn)
-	return err
+func (q *Queries) UnlockLearn(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, unlockLearn)
+	var pg_advisory_unlock bool
+	err := row.Scan(&pg_advisory_unlock)
+	return pg_advisory_unlock, err
 }
 
-const upsertLearnedLayout = `-- name: UpsertLearnedLayout :exec
+const upsertLearnedLayout = `-- name: UpsertLearnedLayout :execrows
 INSERT INTO layout (scope, scope_id, ordering, confidence, sample_size, version, computed_at, source)
 VALUES ($1, $2, $3::text[], $4, $5, 1, $6, 'learned')
 ON CONFLICT (scope, scope_id) DO UPDATE SET
@@ -215,6 +217,8 @@ ON CONFLICT (scope, scope_id) DO UPDATE SET
     computed_at = EXCLUDED.computed_at,
     source      = 'learned',
     version     = layout.version + CASE WHEN layout.ordering = EXCLUDED.ordering THEN 0 ELSE 1 END
+WHERE layout.source = 'learned'
+   OR EXISTS (SELECT 1 FROM layout_seed s WHERE s.scope = layout.scope AND s.scope_id = layout.scope_id)
 `
 
 type UpsertLearnedLayoutParams struct {
@@ -227,8 +231,10 @@ type UpsertLearnedLayoutParams struct {
 }
 
 // The version moves only when the ordering does, so phones' cached copies stay valid.
-func (q *Queries) UpsertLearnedLayout(ctx context.Context, arg UpsertLearnedLayoutParams) error {
-	_, err := q.db.Exec(ctx, upsertLearnedLayout,
+// Only the job's own rows and seeded rows (restorable from layout_seed) are replaced; a
+// hand-made row is left alone, and no row back means the job didn't publish.
+func (q *Queries) UpsertLearnedLayout(ctx context.Context, arg UpsertLearnedLayoutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertLearnedLayout,
 		arg.Scope,
 		arg.ScopeID,
 		arg.Ordering,
@@ -236,5 +242,8 @@ func (q *Queries) UpsertLearnedLayout(ctx context.Context, arg UpsertLearnedLayo
 		arg.SampleSize,
 		arg.Now,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
