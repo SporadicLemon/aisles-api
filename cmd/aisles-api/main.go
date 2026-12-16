@@ -12,8 +12,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/SporadicLemon/aisles-api/internal/devices"
 	"github.com/SporadicLemon/aisles-api/internal/layouts"
+
 	"github.com/SporadicLemon/aisles-api/internal/platform/config"
 	"github.com/SporadicLemon/aisles-api/internal/platform/db"
 	"github.com/SporadicLemon/aisles-api/internal/platform/middleware"
@@ -21,6 +24,7 @@ import (
 	"github.com/SporadicLemon/aisles-api/internal/postcodes"
 	"github.com/SporadicLemon/aisles-api/internal/server"
 	"github.com/SporadicLemon/aisles-api/internal/stores"
+	"github.com/SporadicLemon/aisles-api/internal/trips"
 )
 
 // Set at build time via -ldflags.
@@ -62,22 +66,9 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	defer pool.Close()
 
-	storeService := stores.NewService(pool, postcodes.New(cfg.PostcodesBaseURL, nil))
 	srv := &http.Server{
-		Addr: ":" + cfg.Port,
-		Handler: server.NewRouter(server.Deps{
-			Version: version,
-			Logger:  logger,
-			Pool:    pool,
-			Stores:  storeService,
-			Layouts: layouts.NewService(pool, storeService),
-			Devices: devices.NewService(pool, time.Now, nil),
-			// Three registrations per IP, then one every 20 minutes.
-			DeviceIssueLimiter: middleware.NewIPLimiter(1.0/1200, 3, time.Now),
-			Limiter:            middleware.NewIPLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, time.Now),
-			TrustedProxyHops:   cfg.TrustedProxyHops,
-			CORSAllowOrigin:    cfg.CORSAllowOrigin,
-		}),
+		Addr:              ":" + cfg.Port,
+		Handler:           routes(cfg, pool, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -110,4 +101,24 @@ func run(ctx context.Context, getenv func(string) string) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// routes wires every service into the router. It is separate from run so a test can check
+// the real wiring.
+func routes(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) http.Handler {
+	storeService := stores.NewService(pool, postcodes.New(cfg.PostcodesBaseURL, nil))
+	return server.NewRouter(server.Deps{
+		Version: version,
+		Logger:  logger,
+		Pool:    pool,
+		Stores:  storeService,
+		Layouts: layouts.NewService(pool, storeService),
+		Devices: devices.NewService(pool, time.Now, nil),
+		Trips:   trips.NewService(pool, time.Now),
+		// Three registrations per IP, then one every 20 minutes.
+		DeviceIssueLimiter: middleware.NewIPLimiter(1.0/1200, 3, time.Now),
+		Limiter:            middleware.NewIPLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, time.Now),
+		TrustedProxyHops:   cfg.TrustedProxyHops,
+		CORSAllowOrigin:    cfg.CORSAllowOrigin,
+	})
 }

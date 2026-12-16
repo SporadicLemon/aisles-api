@@ -44,7 +44,8 @@ jobs:
       SENTRY_DSN: ${{ vars.SENTRY_DSN }}
       # Sunday, Europe/London; matches the Cloud Scheduler triggers in docs/deploy.md.
       IMPORT_SCHEDULE: ${{ inputs.environment == 'production' && '0 4 * * 0' || '0 3 * * 0' }}
-      # Nightly, Europe/London; matches the learn jobs' Cloud Scheduler triggers.
+      # Nightly, Europe/London; must match the learn jobs' Cloud Scheduler triggers (Phase 1
+      # plan, Task 9 setup). The deploy only creates or updates the job; it never runs it.
       LEARN_SCHEDULE: ${{ inputs.environment == 'production' && '30 3 * * *' || '30 2 * * *' }}
     steps:
       - name: Check the environment is configured

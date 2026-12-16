@@ -653,7 +653,20 @@ gh secret set DATABASE_URL --env production -R SporadicLemon/aisles-api
   - the Workload Identity pool `github` and provider `aisles-api`, with the attribute condition `assertion.repository == 'SporadicLemon/aisles-api'`;
   - the `principalSet` binding that lets the provider act as the deploy account;
   - the Cloud Scheduler triggers for both import jobs, every Sunday at 03:00 (staging) and 04:00 (production) Europe/London.
-  - (Phase 2) the Cloud Scheduler triggers for both learn jobs, every night at 02:30 (staging) and 03:30 (production) Europe/London.
+  - (Phase 2) the Cloud Scheduler triggers for both learn jobs, every night at 02:30 (staging) and 03:30 (production) Europe/London. Without them trips are never deleted at 90 days, which the privacy assessment (`docs/dpia.md`) relies on. After the first deploy has created the jobs:
+
+    ```bash
+    for env in staging production; do
+      job=aisles-learn; at="30 3 * * *"
+      if [ "$env" = staging ]; then job=aisles-learn-staging; at="30 2 * * *"; fi
+      gcloud scheduler jobs create http "$job-nightly" --project "$PROJECT" --location europe-west2 \
+        --schedule "$at" --time-zone Europe/London \
+        --uri "https://run.googleapis.com/v2/projects/$PROJECT/locations/europe-west2/jobs/$job:run" \
+        --http-method POST --oauth-service-account-email "$SCHEDULER_SA"
+    done
+    ```
+
+    `$SCHEDULER_SA` is a service account with `roles/run.invoker` on the jobs (the import triggers can use the same one).
   - **the Cloud Run request-log exclusion (required before the first deploy; final review, Critical).** Cloud Run writes its own request log with the full URL (so every cell and postcode) and the caller's IP, outside the app's control. Exclude all of it from the `_Default` sink; the app's own request log (no query string, no IP) remains:
 
 ```bash

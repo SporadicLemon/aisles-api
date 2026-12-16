@@ -267,7 +267,7 @@ All responses are JSON. Errors look like `{"error": {"code": "invalid_cell", "me
 | `GET /v1/stores/search?q=…` | Up to 20 matches. A UK postcode is turned into a location with postcodes.io and gives the nearest stores; anything else is a trigram search over name, town and postcode. |
 | `GET /v1/stores/{id}` | One store. |
 | `GET /v1/layouts/{storeId}` | The best layout for the store, after fallback, with an `ETag`. `If-None-Match` gives `304`. |
-| `POST /v1/devices` | Phase 2. Registers an anonymous device: a random token, of which only the SHA-256 is stored; it expires after 90 days. 3 per IP, then one every 20 minutes. |
+| `POST /v1/devices` | Phase 2. Registers an anonymous device: a random token, of which only the SHA-256 is stored; it expires after 90 days. 3 per IP, then one every 20 minutes (per server instance). |
 | `DELETE /v1/devices/me` | Phase 2. Deletes the device and every trip it uploaded. |
 | `POST /v1/trips` | Phase 2. One shop's categories in tick order with seconds since the first tick. One per device, store and London day; 20 per device per day. |
 | Tips endpoints | Phase 3. |
