@@ -74,6 +74,7 @@ deployment.
 ## Before trips go live
 
 1. Review this document and Sortie's opt-in wording (what is sent, why, how to stop).
+   *Sortie's wording approved 18 December 2026 (Sortie plan `2026-12-15-store-directory-client.md`, Task 10).*
 2. Create the nightly learn jobs' Cloud Scheduler triggers: they also enforce the 90-day
    deletion. *Staging: done (`aisles-learn-staging-nightly`, 02:30). Production: with go-live.*
 3. Add the processing to Sortie's privacy notice.
