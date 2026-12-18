@@ -623,6 +623,7 @@ GitHub configuration:
 | `DB_SECRET_NAME` | variable | both environments | `aisles-database-url-staging` / `aisles-database-url-production` |
 | `SENTRY_DSN` | variable | both environments | from `sentry dsn list the-cheapest-pint/aisles-api` (Task 8a) |
 | `GCP_PROJECT_ID` | variable | repository | your project id |
+| `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | secrets | repository | optional: a Docker Hub account and read-only access token; CI and the image build sign in so anonymous pull limits on shared runners don't fail them |
 | `GCP_WIF_PROVIDER` | variable | repository | `projects/<number>/locations/global/workloadIdentityPools/github/providers/aisles-api` |
 | `GCP_DEPLOY_SA` | variable | repository | `aisles-deployer@<project>.iam.gserviceaccount.com` |
 | `GCP_RUNTIME_SA` | variable | repository | `aisles-runtime@<project>.iam.gserviceaccount.com` |
