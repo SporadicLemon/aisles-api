@@ -57,8 +57,8 @@ because a device's trips over 90 days could show which shops someone uses and wh
 ## Recipients
 
 No one receives trips. Processors: Google Cloud (Cloud Run in `europe-west2`, London) runs
-the API and jobs; the Postgres host (Neon is planned; choose a UK or EU region) stores the
-data; Sentry receives scrubbed error reports. Confirm each processor's terms and region at
+the API and jobs; Neon (Postgres, AWS `eu-west-2`, London) stores the data; Sentry receives
+scrubbed error reports. All trip data stays in the UK. Confirm each processor's terms at
 deployment.
 
 ## Risks and mitigations
@@ -75,7 +75,9 @@ deployment.
 
 1. Review this document and Sortie's opt-in wording (what is sent, why, how to stop).
 2. Create the nightly learn jobs' Cloud Scheduler triggers: they also enforce the 90-day
-   deletion.
+   deletion. *Staging: done (`aisles-learn-staging-nightly`, 02:30). Production: with go-live.*
 3. Add the processing to Sortie's privacy notice.
-4. Choose the database region and confirm the processors' terms.
-5. Decide whether to add Play Integrity or App Attest first.
+4. Confirm the processors' terms. *Region decided: Neon `eu-west-2` (London), Cloud Run
+   `europe-west2` (London).*
+5. *Decided: no Play Integrity or App Attest for launch.* Per-device caps, publish thresholds
+   and registration limits are enough at small scale; add attestation if abuse appears.
