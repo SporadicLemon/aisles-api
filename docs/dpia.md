@@ -77,8 +77,8 @@ deployment.
    *Sortie's wording approved 18 December 2026 (Sortie plan `2026-12-15-store-directory-client.md`, Task 10).*
 2. Create the nightly learn jobs' Cloud Scheduler triggers: they also enforce the 90-day
    deletion. *Staging: done (`aisles-learn-staging-nightly`, 02:30). Production: with go-live.*
-3. Add the processing to Sortie's privacy notice.
+3. Add the processing to Sortie's privacy notice. *Done 18 December 2026 (`https://sortie-4c40b.web.app/privacy`).*
 4. Confirm the processors' terms. *Region decided: Neon `eu-west-2` (London), Cloud Run
-   `europe-west2` (London).*
+   `europe-west2` (London). Google Cloud CDPA, Neon DPA and Sentry DPA confirmed 18 December 2026.*
 5. *Decided: no Play Integrity or App Attest for launch.* Per-device caps, publish thresholds
    and registration limits are enough at small scale; add attestation if abuse appears.
