@@ -1,7 +1,7 @@
 # aisles-api
 
 The Aisles API: a directory of UK supermarkets and the order to walk their categories in.
-It complements the [Sortie](https://github.com/SporadicLemon/sortie-mobile) shopping-list app,
+It complements the [Tick Happens](https://github.com/SporadicLemon/sortie-mobile) shopping-list app (formerly Sortie),
 which uses it to sort a list into the order you'll pass things in the shop.
 
 Design: [`docs/design.md`](docs/design.md).
@@ -100,7 +100,7 @@ because they can hold a location; deployments must also exclude Cloud Run's own 
 ```
 cmd/aisles-api/        the API
 cmd/aisles-admin/      migrations, the store import and the learning job
-internal/catalog/      shared category and chain ids (same as Sortie's)
+internal/catalog/      shared category and chain ids (same as the app's)
 internal/stores/       store directory: by cell, by id, search
 internal/layouts/      walking order per store, with fallback
 internal/devices/      anonymous device tokens

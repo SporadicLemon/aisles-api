@@ -2,8 +2,8 @@
 
 Status: approved direction, Phase 1 planned. Date: 2026-12-13. UK only.
 
-This is the Go version of the store-layouts design first written in the Sortie repo
-(`docs/superpowers/specs/2026-12-13-store-layouts-design.md`, PR SporadicLemon/sortie-mobile#40).
+This is the Go version of the store-layouts design first written in the Tick Happens
+(formerly Sortie) app repo (`docs/superpowers/specs/2026-12-13-store-layouts-design.md`, PR SporadicLemon/sortie-mobile#40).
 Where the two differ, **this document wins**. What changed: the server is Go (`net/http`), not
 Ktor; there is no shared Kotlin contract module and no API description file; store data comes
 from one Overpass query using 18 verified Wikidata brand IDs.
@@ -12,7 +12,7 @@ from one Overpass query using 18 verified Wikidata brand IDs.
 
 Shopping lists should come out in the order you walk the shop. Aisles is a **separate
 product**: a public HTTP API that knows UK supermarkets and the walking order of their
-sections. Sortie is its first client, not its owner; another list app or a web page could use
+sections. Tick Happens is its first client, not its owner; another list app or a web page could use
 it later.
 
 Store layouts come from shoppers: mostly passively (the order they tick things off), plus
@@ -48,7 +48,7 @@ apps, from their own planograms. Aisles does not compete there. It serves:
 - A client's exact location, list contents or shopping habits reaching the server without
   clear opt-in.
 - A handful of bad contributions scrambling a store's order.
-- The API going down taking Sortie's lists down with it (Sortie must work offline without it).
+- The API going down taking the app's lists down with it (the app must work offline without it).
 - An OpenStreetMap licence breach.
 
 ## 4. Key ideas
@@ -57,7 +57,7 @@ apps, from their own planograms. Aisles does not compete there. It serves:
 2. **One category list.** Both sides use the same category ids: `produce`, `bakery`,
    `meat_fish`, `deli`, `chilled_dairy`, `ready_meals`, `free_from`, `cupboard`, `world_foods`,
    `breakfast`, `snacks`, `drinks`, `alcohol`, `frozen`, `household`, `health_beauty`, `baby`,
-   `pet`. These are the same ids, in the same default order, as Sortie's `ShopCategory`.
+   `pet`. These are the same ids, in the same default order, as the app's `ShopCategory`.
 3. **Ticking is the data** (Phase 2). The order categories get ticked in is a noisy sample of
    the layout. Pairwise "A before B" counts, combined with a Copeland ranking, give the order.
 4. **Fall back by level.** Store → chain + format (e.g. Tesco Express) → chain → national
@@ -81,7 +81,7 @@ apps, from their own planograms. Aisles does not compete there. It serves:
 ## 6. Architecture
 
 ```
- Sortie (KMP) ── HTTPS/JSON /v1 ──► aisles-api (Cloud Run service, net/http)
+ App (KMP) ───── HTTPS/JSON /v1 ──► aisles-api (Cloud Run service, net/http)
                                         │
                                         ▼
                                  Neon Postgres + PostGIS (London)
@@ -116,7 +116,7 @@ the Overpass fetch (an external service), and the clock. The database is never m
 tests run against PostGIS in Docker.
 
 **No API description file** (your choice). The JSON shapes are fixed by **golden files** in
-`testdata/` that the handler tests compare byte for byte. Sortie copies those files into its
+`testdata/` that the handler tests compare byte for byte. The app copies those files into its
 own parser tests, so a change on either side breaks a test.
 
 ## 7. Data model (Postgres)
@@ -245,7 +245,7 @@ city. OSM names are usually just the brand ("Tesco"), so search covers name, tow
 | Q721810 | iceland | frozen |
 | Q87263899 | iceland | food_warehouse |
 
-Chain ids are the same as Sortie's `UkChain` ids. Stores of other brands are skipped.
+Chain ids are the same as the app's `UkChain` ids. Stores of other brands are skipped.
 
 **ODbL:** every response that contains store data carries
 `"attribution": "© OpenStreetMap contributors, ODbL 1.0"`, and so does the README. The store
@@ -327,7 +327,7 @@ threshold.
   full URLs and caller IPs) is excluded from Cloud Logging for the project. Responses whose
   URL holds a location (`/v1/stores?cell=`, `/v1/stores/search`) are `Cache-Control: private`.
 - No accounts and no client identifiers in Phase 1.
-- Trips (Phase 2): opt-in in Sortie; a store id, category ids and seconds, with server time
+- Trips (Phase 2): opt-in in the app; a store id, category ids and seconds, with server time
   only. No item names, no location, no client timestamp. The device id is a random token
   stored only as its SHA-256; it expires after 90 days, so it rotates. Trips are deleted 90
   days after upload, leaving only the published aggregate orders, each from at least 5
@@ -341,7 +341,7 @@ threshold.
    `/v1/layouts`, security middleware, deploy.
 2. **Crowd layouts:** device tokens, `POST /v1/trips`, the nightly `learn-layouts` job,
    confidence and fallback. Server side done (`docs/plans/2026-12-15-phase2-crowd-layouts.md`);
-   attestation, deployment and the Sortie side (upload trips, fetch layouts) to come.
+   attestation, deployment and the app side (upload trips, fetch layouts) to come.
 3. **Aisle tips.**
 4. **Product:** public docs, API keys for other apps.
 
@@ -354,4 +354,4 @@ Jobs and Scheduler free tiers). Stores take about 13,500 rows, a few MB.
 
 1. Product name ("Aisles" is a working name).
 2. ~~Per-chain default layouts~~: decided, Aldi and Lidl chain orders are seeded (2026-12-15).
-3. When Sortie starts calling the API: after Phase 1 is deployed, as a separate Sortie plan.
+3. When the app starts calling the API: after Phase 1 is deployed, as a separate app plan.

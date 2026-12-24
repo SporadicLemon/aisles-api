@@ -4,7 +4,7 @@ info:
   version: "1"
   description: |
     A directory of UK supermarkets and the order to walk their categories in, for the
-    Sortie shopping-list app.
+    Tick Happens shopping-list app.
 
     Store data © OpenStreetMap contributors, ODbL 1.0. Every response that contains stores
     carries an `attribution` field, which apps must display.
