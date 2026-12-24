@@ -1,6 +1,6 @@
 // Package catalog holds the fixed lists Aisles shares with its clients: the section
 // categories a walking order is made of, the UK chains, and how OpenStreetMap brand tags map
-// onto those chains. The ids must match Sortie's ShopCategory and UkChain.
+// onto those chains. The ids must match the app's ShopCategory and UkChain.
 package catalog
 
 import (
